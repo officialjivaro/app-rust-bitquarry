@@ -339,7 +339,10 @@ struct EngineActor {
 
 impl EngineActor {
     async fn run(mut self) -> Result<(), EngineError> {
-        let mut interval = tokio::time::interval(self.config.stats_poll_interval);
+        let mut interval = tokio::time::interval_at(
+            Instant::now() + self.config.stats_poll_interval,
+            self.config.stats_poll_interval,
+        );
         interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
         loop {
             tokio::select! {
