@@ -55,7 +55,9 @@ jobs:
         run: git diff --exit-code -- THIRD-PARTY-NOTICES.txt
 
   supply-chain:
-    runs-on: windows-latest
+    # cargo-deny-action is a container action, so this job must run on Linux.
+    # deny.toml still resolves the Windows x64 dependency graph explicitly.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
