@@ -1,6 +1,6 @@
 //! Fail-closed compatibility surface for librqbit's unconditional UPnP link.
 //!
-//! BitQuarry v0.2 does not offer automatic router port forwarding. Keeping the
+//! BitQuarry v0.3 does not offer automatic router port forwarding. Keeping the
 //! two symbols librqbit references lets Cargo omit the unused network discovery
 //! and XML parser dependency tree entirely.
 

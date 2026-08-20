@@ -3,10 +3,13 @@ import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 
 import type {
-  AddMagnetInput,
-  AddTorrentFileInput,
+  AddPreview,
+  AddPreviewInput,
+  AppSettings,
   AppSnapshot,
   EngineEvent,
+  PreviewFilePage,
+  QueueMove,
   RemoveTorrentInput,
   TorrentFilePage,
   TorrentSummary
@@ -49,16 +52,16 @@ export function createTauriBridge(): BitQuarryBridge {
         })
       );
     },
-    addTorrentFile: (input: AddTorrentFileInput) =>
-      invoke<TorrentSummary>('add_torrent_file', {
-        path: input.path,
-        destination: input.destination
-      }),
-    addMagnet: (input: AddMagnetInput) =>
-      invoke<TorrentSummary>('add_magnet', {
-        magnetUri: input.magnetUri,
-        destination: input.destination
-      }),
+    inspectTorrentFile: (path: string) => invoke<AddPreview>('inspect_torrent_file', { path }),
+    inspectMagnet: (magnetUri: string) => invoke<AddPreview>('inspect_magnet', { magnetUri }),
+    getPreviewFiles: (token: string, offset: number, limit: number) =>
+      invoke<PreviewFilePage>('get_preview_files', { token, offset, limit }),
+    addPreview: (input: AddPreviewInput) =>
+      invoke<TorrentSummary>('add_preview', { ...input }),
+    updateSettings: (settings: AppSettings) =>
+      invoke<AppSettings>('update_settings', { settings }),
+    moveTorrent: (torrentId: string, direction: QueueMove) =>
+      invoke<void>('move_torrent', { torrentId, direction }),
     pauseTorrent: (torrentId: string) =>
       invoke<TorrentSummary>('pause_torrent', { torrentId }),
     resumeTorrent: (torrentId: string) =>
@@ -67,7 +70,7 @@ export function createTauriBridge(): BitQuarryBridge {
     retryTorrent: (torrentId: string, reuseExisting = false) =>
       invoke<TorrentSummary>('retry_torrent', { torrentId, reuseExisting }),
     removeTorrent: (input: RemoveTorrentInput) =>
-      invoke<void>('remove_torrent', { torrentId: input.torrentId }),
+      invoke<void>('remove_torrent', { ...input }),
     getTorrentFiles: (torrentId: string, offset: number, limit: number) =>
       invoke<TorrentFilePage>('get_torrent_files', { torrentId, offset, limit })
   };

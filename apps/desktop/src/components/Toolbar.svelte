@@ -10,8 +10,9 @@
     onAddTorrent: () => void;
     onAddMagnet: () => void;
     onToggleTheme: () => void;
+    onOpenSettings: () => void;
   }
-  let { searchQuery, theme, addTorrentBusy, onSearch, onAddTorrent, onAddMagnet, onToggleTheme }: Props = $props();
+  let { searchQuery, theme, addTorrentBusy, onSearch, onAddTorrent, onAddMagnet, onToggleTheme, onOpenSettings }: Props = $props();
 </script>
 
 <header class="toolbar">
@@ -24,6 +25,7 @@
     </label>
     <button class="button secondary" type="button" onclick={onAddMagnet}><Icon name="magnet" size={16} /><span>Magnet</span></button>
     <button class="button primary" type="button" disabled={addTorrentBusy} onclick={onAddTorrent}><Icon name="file-plus" size={16} /><span>{addTorrentBusy ? 'Opening…' : 'Add torrent'}</span></button>
+    <button class="theme-button" type="button" aria-label="Open settings" onclick={onOpenSettings}><Icon name="settings" size={17} /></button>
     <button class="theme-button" type="button" aria-label={`Use ${theme === 'dark' ? 'light' : 'dark'} theme`} onclick={onToggleTheme}><Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} /></button>
   </div>
 </header>

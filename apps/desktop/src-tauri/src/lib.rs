@@ -4,8 +4,10 @@ mod error;
 mod events;
 mod instance;
 mod logging;
+mod metainfo;
 mod paths;
 mod privacy;
+mod settings;
 mod startup;
 mod state;
 
@@ -22,13 +24,19 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             commands::get_app_snapshot,
+            commands::update_settings,
             commands::add_torrent_file,
             commands::add_magnet,
+            commands::inspect_torrent_file,
+            commands::inspect_magnet,
+            commands::add_preview,
+            commands::get_preview_files,
             commands::pause_torrent,
             commands::resume_torrent,
             commands::cancel_torrent,
             commands::retry_torrent,
             commands::remove_torrent,
+            commands::move_torrent,
             commands::get_torrent_files,
             commands::shutdown,
         ])

@@ -1,9 +1,10 @@
 use bitquarry_engine::{DownloadFailure, EngineEvent, EngineHandle};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
-use crate::dto::{AppSnapshotDto, SettingsDto};
+use crate::dto::AppSnapshotDto;
+use crate::state::DesktopState;
 
 pub const ENGINE_EVENT_NAME: &str = "bitquarry://engine-event";
 
@@ -23,7 +24,7 @@ struct AlertDto {
     details: Option<Value>,
 }
 
-pub fn forward(app: AppHandle, handle: EngineHandle, settings: SettingsDto) {
+pub fn forward(app: AppHandle, handle: EngineHandle) {
     let mut receiver = handle.subscribe();
     tauri::async_runtime::spawn(async move {
         loop {
@@ -31,7 +32,7 @@ pub fn forward(app: AppHandle, handle: EngineHandle, settings: SettingsDto) {
                 Ok(EngineEvent::Snapshot(snapshot)) => {
                     let event = DesktopEvent::Snapshot(AppSnapshotDto::from_engine(
                         snapshot,
-                        settings.clone(),
+                        app.state::<DesktopState>().settings(),
                     ));
                     if app.emit(ENGINE_EVENT_NAME, event).is_err() {
                         break;
@@ -46,7 +47,7 @@ pub fn forward(app: AppHandle, handle: EngineHandle, settings: SettingsDto) {
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                     let event = DesktopEvent::Snapshot(AppSnapshotDto::from_engine(
                         handle.latest_snapshot(),
-                        settings.clone(),
+                        app.state::<DesktopState>().settings(),
                     ));
                     let _ = app.emit(ENGINE_EVENT_NAME, event);
                 }

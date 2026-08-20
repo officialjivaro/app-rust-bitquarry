@@ -9,10 +9,11 @@ mod error;
 mod runtime;
 
 pub use api::{
-    AddRequest, AggregateStats, CollisionPolicy, DestinationConflict, DownloadFailure,
+    AddPreview, AddRequest, AggregateStats, CollisionPolicy, DestinationConflict, DownloadFailure,
     DownloadFile, DownloadFilePage, DownloadId, DownloadSnapshot, DownloadSource,
-    DownloadSourceKind, DownloadStatus, EngineEvent, EngineSnapshot, Eta, PeerStats, RemoveOptions,
-    TransferProgress, TransferSpeeds,
+    DownloadSourceKind, DownloadStatus, EngineEvent, EngineRuntimeSettings, EngineSnapshot, Eta,
+    PeerStats, QueueMove, RemoveOptions, SeedingPolicy, TorrentRateLimits, TransferProgress,
+    TransferSpeeds,
 };
 pub use config::EngineConfig;
 pub use error::EngineError;
