@@ -53,6 +53,12 @@ impl From<std::io::Error> for CommandError {
     }
 }
 
+impl From<crate::settings::SettingsError> for CommandError {
+    fn from(error: crate::settings::SettingsError) -> Self {
+        Self::new("invalid_settings", error.to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use bitquarry_engine::{DestinationConflict, EngineError};

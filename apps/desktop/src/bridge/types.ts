@@ -1,8 +1,11 @@
 import type {
-  AddMagnetInput,
-  AddTorrentFileInput,
+  AddPreview,
+  AddPreviewInput,
+  AppSettings,
   AppSnapshot,
   EngineEvent,
+  PreviewFilePage,
+  QueueMove,
   RemoveTorrentInput,
   TorrentFilePage,
   TorrentSummary
@@ -17,8 +20,12 @@ export interface BitQuarryBridge {
   subscribe(listener: (event: EngineEvent) => void): Promise<Unsubscribe>;
   chooseTorrentFile(): Promise<string | null>;
   chooseDownloadFolder(defaultPath?: string): Promise<string | null>;
-  addTorrentFile(input: AddTorrentFileInput): Promise<TorrentSummary>;
-  addMagnet(input: AddMagnetInput): Promise<TorrentSummary>;
+  inspectTorrentFile(path: string): Promise<AddPreview>;
+  inspectMagnet(magnetUri: string): Promise<AddPreview>;
+  getPreviewFiles(token: string, offset: number, limit: number): Promise<PreviewFilePage>;
+  addPreview(input: AddPreviewInput): Promise<TorrentSummary>;
+  updateSettings(settings: AppSettings): Promise<AppSettings>;
+  moveTorrent(torrentId: string, direction: QueueMove): Promise<void>;
   pauseTorrent(torrentId: string): Promise<TorrentSummary>;
   resumeTorrent(torrentId: string): Promise<TorrentSummary>;
   cancelTorrent(torrentId: string): Promise<void>;

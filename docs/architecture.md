@@ -26,10 +26,11 @@ requested in bounded pages only for the selected inspector item.
 
 ## Desktop adapter
 
-The Tauri crate validates IPC inputs, resolves portable platform paths, invokes
-the engine, and forwards engine events. It owns single-instance coordination,
-the state-directory lock, graceful close, and bounded diagnostic logging. It
-must not grow tracker, peer-wire, or piece-selection logic.
+The Tauri crate validates IPC inputs, resolves the per-user
+`Jivaro/BitQuarry` folder layout, invokes the engine, and forwards engine
+events. It owns atomic settings, the managed metainfo store, single-instance
+coordination, the state-directory lock, graceful close, and bounded diagnostic
+logging. It must not grow tracker, peer-wire, or piece-selection logic.
 
 ## Frontend
 

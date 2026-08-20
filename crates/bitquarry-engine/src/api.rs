@@ -66,10 +66,13 @@ pub enum DownloadSourceKind {
     Magnet,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddRequest {
     pub source: DownloadSource,
+    /// Preserves whether managed metainfo originated from a magnet.
+    #[serde(default)]
+    pub source_kind_override: Option<DownloadSourceKind>,
     /// Uses [`crate::EngineConfig::default_download_dir`] when omitted.
     pub download_dir: Option<PathBuf>,
     /// Optional UI-only name override. It never changes paths in the torrent.
@@ -79,26 +82,42 @@ pub struct AddRequest {
     /// opts into verifying and reusing them.
     #[serde(default)]
     pub collision_policy: CollisionPolicy,
+    /// `None` selects every file. An explicit list must contain at least one
+    /// valid file index.
+    #[serde(default)]
+    pub selected_files: Option<Vec<usize>>,
+    #[serde(default)]
+    pub rate_limits: TorrentRateLimits,
+    #[serde(default)]
+    pub seeding_policy: Option<SeedingPolicy>,
 }
 
 impl AddRequest {
     pub fn from_torrent_bytes(bytes: Vec<u8>) -> Self {
         Self {
             source: DownloadSource::TorrentBytes(bytes),
+            source_kind_override: None,
             download_dir: None,
             display_name: None,
             start_paused: false,
             collision_policy: CollisionPolicy::Reject,
+            selected_files: None,
+            rate_limits: TorrentRateLimits::default(),
+            seeding_policy: None,
         }
     }
 
     pub fn from_magnet(uri: impl Into<String>) -> Self {
         Self {
             source: DownloadSource::Magnet(uri.into()),
+            source_kind_override: None,
             download_dir: None,
             display_name: None,
             start_paused: false,
             collision_policy: CollisionPolicy::Reject,
+            selected_files: None,
+            rate_limits: TorrentRateLimits::default(),
+            seeding_policy: None,
         }
     }
 
@@ -121,6 +140,49 @@ impl AddRequest {
         self.collision_policy = CollisionPolicy::ReuseAndVerify;
         self
     }
+
+    pub fn with_source_kind(mut self, source_kind: DownloadSourceKind) -> Self {
+        self.source_kind_override = Some(source_kind);
+        self
+    }
+
+    pub fn select_files(mut self, selected_files: Vec<usize>) -> Self {
+        self.selected_files = Some(selected_files);
+        self
+    }
+
+    pub fn with_rate_limits(mut self, rate_limits: TorrentRateLimits) -> Self {
+        self.rate_limits = rate_limits;
+        self
+    }
+
+    pub fn with_seeding_policy(mut self, seeding_policy: SeedingPolicy) -> Self {
+        self.seeding_policy = Some(seeding_policy);
+        self
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TorrentRateLimits {
+    /// Decimal kilobits per second. `None` inherits the global limit.
+    pub download_limit_kbps: Option<u32>,
+    /// Decimal kilobits per second. `None` inherits the global limit.
+    pub upload_limit_kbps: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "kebab-case")]
+pub enum SeedingPolicy {
+    Disabled,
+    #[default]
+    Unlimited,
+    Ratio {
+        ratio: f64,
+    },
+    Time {
+        minutes: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -218,6 +280,10 @@ pub struct DownloadSnapshot {
     pub info_hash: String,
     pub save_path: PathBuf,
     pub file_count: usize,
+    pub queue_position: usize,
+    pub rate_limits: TorrentRateLimits,
+    pub seeding_policy: SeedingPolicy,
+    pub uses_default_seeding_policy: bool,
     /// Milliseconds since the Unix epoch.
     pub added_at_ms: u64,
     /// Milliseconds since the Unix epoch.
@@ -227,6 +293,22 @@ pub struct DownloadSnapshot {
     pub error: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineRuntimeSettings {
+    pub global_rate_limits: TorrentRateLimits,
+    pub max_active_downloads: usize,
+    pub max_active_seeds: usize,
+    pub default_seeding_policy: SeedingPolicy,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum QueueMove {
+    Up,
+    Down,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadFilePage {
@@ -234,6 +316,19 @@ pub struct DownloadFilePage {
     pub offset: usize,
     pub total: usize,
     pub files: Vec<DownloadFile>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AddPreview {
+    pub info_hash: String,
+    pub name: String,
+    pub source_kind: DownloadSourceKind,
+    pub files: Vec<DownloadFile>,
+    pub total_bytes: u64,
+    /// Bounded, credential-free tracker origins suitable for display.
+    pub trackers: Vec<String>,
+    /// Validated v1 metainfo suitable for the managed metainfo store.
+    pub metainfo_bytes: Vec<u8>,
 }
 
 /// A bounded, serializable description of destination paths that made an add

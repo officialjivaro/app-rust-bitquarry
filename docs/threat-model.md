@@ -22,7 +22,8 @@ API so validation and policy remain BitQuarry-owned.
   points, reserved Windows names, and ambiguous trailing characters.
 - Reject destination collisions by default. An explicit reuse choice may hash
   existing regular files, but must never silently grant blanket overwrite access.
-- Keep all mutable app state beside the portable executable and protect it with
+- Keep mutable app state under the current user's `Jivaro/BitQuarry` root,
+  separate durable state from disposable cache, and protect engine state with
   single-instance coordination plus an exclusive lock.
 - Resolve metadata in deadline-bound, cancellable jobs so hostile or unavailable
   peers cannot deny service to the command actor.
@@ -32,10 +33,18 @@ API so validation and policy remain BitQuarry-owned.
   paths. Bound and rotate diagnostic files.
 - Verify downloaded pieces before completion and publish checksums for release
   artifacts.
+- Never delete downloaded payload automatically. Permanent deletion requires an
+  explicit confirmation and must remain inside validated torrent-owned paths.
+- Treat strict proxy mode as a fail-closed network policy and test for direct
+  socket and DNS leaks rather than trusting configuration state.
+- Verify automatic-update metadata and artifacts cryptographically before any
+  replacement or restart.
+- Open only allowlisted jtorrent.net support links in the system browser; do not
+  embed remote pages or attach application state to their URLs.
 
 ## Current non-goals
 
-BitQuarry 0.2 does not claim anonymity, malicious-content scanning, protocol
+BitQuarry 0.3 does not claim anonymity, malicious-content scanning, protocol
 encryption, sandboxing of downloaded files, or protection from a fully
 compromised operating-system account. The user remains responsible for the
 content they download and open.

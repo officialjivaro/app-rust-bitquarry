@@ -355,7 +355,7 @@ dependencies = [
 
 [[package]]
 name = "bitquarry-desktop"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bitquarry-engine",
  "dunce",
@@ -377,7 +377,7 @@ dependencies = [
 
 [[package]]
 name = "bitquarry-engine"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bitquarry-protocol",
  "librqbit",
@@ -386,6 +386,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.20",
  "tokio",
+ "url",
 ]
 
 [[package]]

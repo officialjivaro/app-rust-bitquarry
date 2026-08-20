@@ -1,5 +1,7 @@
 import {
   getBridge,
+  type AddPreview,
+  type AddPreviewInput,
   type AggregateStats,
   type AppSettings,
   type AppSnapshot,
@@ -8,6 +10,8 @@ import {
   type DestinationConflict,
   type EngineAlert,
   type EngineEvent,
+  type PreviewFilePage,
+  type QueueMove,
   type Theme,
   type TorrentFilePage,
   type TorrentSummary,
@@ -15,7 +19,7 @@ import {
 } from '../bridge';
 
 export type TorrentFilter = 'all' | 'active' | 'completed';
-export type TorrentOperation = 'pause' | 'resume' | 'cancel' | 'retry' | 'remove';
+export type TorrentOperation = 'pause' | 'resume' | 'cancel' | 'retry' | 'remove' | 'move';
 export type ToastTone = 'success' | 'error' | 'info';
 
 export interface Toast {
@@ -30,7 +34,13 @@ export interface FilePageState extends TorrentFilePage {
   error?: string;
 }
 
+export interface PreviewPageState extends PreviewFilePage {
+  loading: boolean;
+  error?: string;
+}
+
 const FILE_PAGE_SIZE = 25;
+const PREVIEW_PAGE_SIZE = 100;
 const ACTIVE_STATUSES = new Set(['fetching-metadata', 'queued', 'checking', 'downloading', 'seeding']);
 const EMPTY_AGGREGATE: AggregateStats = {
   downloadSpeedBps: 0,
@@ -39,9 +49,12 @@ const EMPTY_AGGREGATE: AggregateStats = {
   activeTorrents: 0
 };
 const EMPTY_SETTINGS: AppSettings = {
-  defaultDownloadPath: '',
-  stopSeedingWhenComplete: true,
-  theme: 'dark'
+  version: 1,
+  downloads: { defaultPath: '' },
+  bandwidth: { downloadLimitKbps: null, uploadLimitKbps: 100 },
+  queue: { maxActiveDownloads: 3, maxActiveSeeds: 5 },
+  seeding: { mode: 'unlimited', ratioLimit: 2, timeLimitMinutes: 60 },
+  appearance: { theme: 'dark' }
 };
 
 function preferredTheme(): Theme {
@@ -83,7 +96,7 @@ export function errorMessage(error: unknown): string {
 export class AppState {
   torrents = $state<TorrentSummary[]>([]);
   aggregate = $state<AggregateStats>({ ...EMPTY_AGGREGATE });
-  settings = $state<AppSettings>({ ...EMPTY_SETTINGS });
+  settings = $state<AppSettings>(structuredClone(EMPTY_SETTINGS));
   selectedTorrentId = $state<string | null>(null);
   filter = $state<TorrentFilter>('all');
   searchQuery = $state('');
@@ -91,7 +104,14 @@ export class AppState {
   loading = $state(true);
   fileAddBusy = $state(false);
   magnetSubmitBusy = $state(false);
+  previewAddBusy = $state(false);
+  settingsSaveBusy = $state(false);
   magnetModalOpen = $state(false);
+  settingsModalOpen = $state(false);
+  addPreview = $state<AddPreview | null>(null);
+  previewDestination = $state('');
+  previewPage = $state<PreviewPageState | null>(null);
+  removalTorrentId = $state<string | null>(null);
   torrentOperations = $state<Record<string, TorrentOperation>>({});
   filePages = $state<Record<string, FilePageState>>({});
   destinationConflicts = $state<Record<string, DestinationConflict>>({});
@@ -104,6 +124,7 @@ export class AppState {
   private toastSequence = 0;
   private snapshotRevision = -1;
   private lifecycleGeneration = 0;
+  private previewRequestSequence = 0;
   private readonly fileRequestSequence = new Map<string, number>();
 
   constructor(bridge = getBridge()) {
@@ -117,6 +138,10 @@ export class AppState {
 
   get selectedFilePage(): FilePageState | null {
     return this.selectedTorrentId ? (this.filePages[this.selectedTorrentId] ?? null) : null;
+  }
+
+  get removalTorrent(): TorrentSummary | null {
+    return this.torrents.find((torrent) => torrent.id === this.removalTorrentId) ?? null;
   }
 
   get reuseConfirmationTorrent(): TorrentSummary | null {
@@ -172,7 +197,7 @@ export class AppState {
       if (generation !== this.lifecycleGeneration) return;
       this.applySnapshot(snapshot);
       if (!window.localStorage.getItem('bitquarry-theme')) {
-        this.theme = snapshot.settings.theme;
+        this.theme = snapshot.settings.appearance.theme;
         this.applyTheme(this.theme);
       }
       this.selectedTorrentId ??= this.torrents[0]?.id ?? null;
@@ -197,15 +222,30 @@ export class AppState {
     if (this.selectedTorrent) void this.loadTorrentFiles(this.selectedTorrent.id);
   };
   toggleTheme = () => {
-    this.theme = this.theme === 'dark' ? 'light' : 'dark';
-    this.applyTheme(this.theme);
-    window.localStorage.setItem('bitquarry-theme', this.theme);
+    const previous = this.theme;
+    const next = previous === 'dark' ? 'light' : 'dark';
+    this.theme = next;
+    this.applyTheme(next);
+    window.localStorage.setItem('bitquarry-theme', next);
+    if (!this.settings.downloads.defaultPath) return;
+    const settings = structuredClone(this.settings);
+    settings.appearance.theme = next;
+    this.settings = settings;
+    void this.bridge.updateSettings(settings).catch((error) => {
+      this.theme = previous;
+      this.applyTheme(previous);
+      this.notify('error', 'Could not save theme', errorMessage(error));
+    });
   };
   openMagnetModal = () => (this.magnetModalOpen = true);
   closeMagnetModal = () => {
     if (!this.magnetSubmitBusy) this.magnetModalOpen = false;
   };
-  chooseDownloadFolder = () => this.bridge.chooseDownloadFolder(this.settings.defaultDownloadPath);
+  openSettings = () => (this.settingsModalOpen = true);
+  closeSettings = () => {
+    if (!this.settingsSaveBusy) this.settingsModalOpen = false;
+  };
+  chooseDownloadFolder = () => this.bridge.chooseDownloadFolder(this.settings.downloads.defaultPath);
   torrentOperation = (id: string) => this.torrentOperations[id];
 
   addTorrentFile = async () => {
@@ -214,13 +254,10 @@ export class AppState {
     try {
       const path = await this.bridge.chooseTorrentFile();
       if (!path) return;
-      const destination = await this.bridge.chooseDownloadFolder(this.settings.defaultDownloadPath);
-      if (!destination) return;
-      const torrent = await this.bridge.addTorrentFile({ path, destination });
-      this.acceptAddedTorrent(torrent);
-      this.notify('success', 'Torrent accepted', `${torrent.name} is now in the queue.`);
+      const preview = await this.bridge.inspectTorrentFile(path);
+      this.openAddPreview(preview, this.settings.downloads.defaultPath);
     } catch (error) {
-      this.notify('error', 'Could not add torrent', errorMessage(error));
+      this.notify('error', 'Could not inspect torrent', errorMessage(error));
     } finally {
       this.fileAddBusy = false;
     }
@@ -230,15 +267,89 @@ export class AppState {
     if (this.magnetSubmitBusy) return;
     this.magnetSubmitBusy = true;
     try {
-      const torrent = await this.bridge.addMagnet(input);
-      this.acceptAddedTorrent(torrent);
+      const preview = await this.bridge.inspectMagnet(input.magnetUri);
       this.magnetModalOpen = false;
-      this.notify('success', 'Magnet accepted', `${torrent.name} is fetching metadata.`);
+      this.openAddPreview(preview, input.destination);
     } catch (error) {
-      this.notify('error', 'Could not add magnet', errorMessage(error));
+      this.notify('error', 'Could not inspect magnet', errorMessage(error));
       throw error;
     } finally {
       this.magnetSubmitBusy = false;
+    }
+  };
+
+  closeAddPreview = () => {
+    if (this.previewAddBusy) return;
+    this.addPreview = null;
+    this.previewPage = null;
+  };
+
+  submitAddPreview = async (input: Omit<AddPreviewInput, 'token'>) => {
+    const preview = this.addPreview;
+    if (!preview || this.previewAddBusy) return;
+    this.previewAddBusy = true;
+    try {
+      const torrent = await this.bridge.addPreview({ ...input, token: preview.token });
+      this.acceptAddedTorrent(torrent);
+      this.addPreview = null;
+      this.previewPage = null;
+      this.notify('success', 'Torrent added', `${torrent.name} is now in the queue.`);
+    } catch (error) {
+      this.notify('error', 'Could not add torrent', errorMessage(error));
+      throw error;
+    } finally {
+      this.previewAddBusy = false;
+    }
+  };
+
+  loadPreviewFiles = async (offset = 0) => {
+    const preview = this.addPreview;
+    if (!preview) return;
+    const sequence = ++this.previewRequestSequence;
+    this.previewPage = {
+      token: preview.token,
+      offset,
+      limit: PREVIEW_PAGE_SIZE,
+      total: preview.fileCount,
+      files: this.previewPage?.offset === offset ? this.previewPage.files : [],
+      loading: true
+    };
+    try {
+      const page = await this.bridge.getPreviewFiles(preview.token, offset, PREVIEW_PAGE_SIZE);
+      if (sequence !== this.previewRequestSequence) return;
+      this.previewPage = { ...page, loading: false };
+    } catch (error) {
+      if (sequence !== this.previewRequestSequence) return;
+      this.previewPage = {
+        ...(this.previewPage ?? {
+          token: preview.token,
+          offset,
+          limit: PREVIEW_PAGE_SIZE,
+          total: preview.fileCount,
+          files: []
+        }),
+        loading: false,
+        error: errorMessage(error)
+      };
+    }
+  };
+
+  saveSettings = async (settings: AppSettings) => {
+    if (this.settingsSaveBusy) return;
+    this.settingsSaveBusy = true;
+    try {
+      const saved = await this.bridge.updateSettings(settings);
+      this.settings = saved;
+      this.theme = saved.appearance.theme;
+      this.applyTheme(this.theme);
+      window.localStorage.setItem('bitquarry-theme', this.theme);
+      this.settingsModalOpen = false;
+      this.notify('success', 'Settings saved');
+    } catch (error) {
+      this.notify('error', 'Could not save settings', errorMessage(error));
+      throw error;
+    } finally {
+      this.settingsSaveBusy = false;
     }
   };
 
@@ -290,15 +401,36 @@ export class AppState {
     if (!this.torrentOperations[torrent.id]) this.reuseConfirmationTorrentId = null;
   };
 
-  removeTorrent = async (torrent: TorrentSummary) => {
-    if (this.torrentOperations[torrent.id]) return;
+  removeTorrent = (torrent: TorrentSummary) => {
+    if (!this.torrentOperations[torrent.id]) this.removalTorrentId = torrent.id;
+  };
+  closeRemoval = () => {
+    const id = this.removalTorrentId;
+    if (!id || !this.torrentOperations[id]) this.removalTorrentId = null;
+  };
+  confirmRemoval = async (options: { deleteData: boolean; deleteMetainfo: boolean }) => {
+    const torrent = this.removalTorrent;
+    if (!torrent || this.torrentOperations[torrent.id]) return;
     this.setTorrentOperation(torrent.id, 'remove');
     try {
-      await this.bridge.removeTorrent({ torrentId: torrent.id });
+      await this.bridge.removeTorrent({ torrentId: torrent.id, ...options });
       this.removeTorrentLocally(torrent.id);
+      this.removalTorrentId = null;
       this.notify('info', 'Removed from BitQuarry', torrent.name);
     } catch (error) {
       this.notify('error', 'Could not remove download', errorMessage(error));
+    } finally {
+      this.clearTorrentOperation(torrent.id);
+    }
+  };
+
+  moveTorrent = async (torrent: TorrentSummary, direction: QueueMove) => {
+    if (this.torrentOperations[torrent.id]) return;
+    this.setTorrentOperation(torrent.id, 'move');
+    try {
+      await this.bridge.moveTorrent(torrent.id, direction);
+    } catch (error) {
+      this.notify('error', 'Could not reorder download', errorMessage(error));
     } finally {
       this.clearTorrentOperation(torrent.id);
     }
@@ -360,6 +492,20 @@ export class AppState {
   };
   dismissToast = (id: number) => (this.toasts = this.toasts.filter((toast) => toast.id !== id));
 
+  private openAddPreview(preview: AddPreview, destination: string) {
+    this.addPreview = preview;
+    this.previewDestination = destination;
+    this.previewPage = {
+      token: preview.token,
+      offset: 0,
+      limit: PREVIEW_PAGE_SIZE,
+      total: preview.fileCount,
+      files: preview.files,
+      loading: preview.files.length === 0
+    };
+    if (preview.files.length === 0) void this.loadPreviewFiles(0);
+  }
+
   private readonly handleEngineEvent = (event: EngineEvent) => {
     if (event.type === 'snapshot') this.applySnapshot(event.data);
     else {
@@ -392,7 +538,7 @@ export class AppState {
   private upsertTorrent(torrent: TorrentSummary) {
     const index = this.torrents.findIndex((candidate) => candidate.id === torrent.id);
     this.torrents = index === -1
-      ? [torrent, ...this.torrents]
+      ? [...this.torrents, torrent].sort((left, right) => left.queuePosition - right.queuePosition)
       : this.torrents.map((candidate) => (candidate.id === torrent.id ? torrent : candidate));
   }
   private applySnapshot(snapshot: AppSnapshot) {
@@ -440,6 +586,7 @@ export class AppState {
     this.fileRequestSequence.delete(id);
     this.clearDestinationConflict(id);
     if (this.reuseConfirmationTorrentId === id) this.reuseConfirmationTorrentId = null;
+    if (this.removalTorrentId === id) this.removalTorrentId = null;
     if (this.selectedTorrentId === id) this.selectedTorrentId = this.torrents[0]?.id ?? null;
   }
   private applyTheme(theme: Theme) {
