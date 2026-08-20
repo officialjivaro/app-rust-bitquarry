@@ -1,0 +1,39 @@
+# Architecture
+
+BitQuarry has four one-way layers:
+
+```text
+Svelte UI -> Tauri adapter -> download engine -> BitTorrent protocol
+```
+
+State updates travel back through the same boundaries. Rust owns download state; Svelte keeps only a view cache.
+
+## Protocol crate
+
+`bitquarry-protocol` handles hostile wire and metainfo input. It has no knowledge of Tauri, application folders, or UI state. Parsers use explicit allocation, depth, and message limits.
+
+## Engine crate
+
+`bitquarry-engine` exposes an actor-style handle. Callers enqueue commands
+through a bounded channel and subscribe to compact queue snapshots. Metadata
+resolution and backend attachment run as cancellable, deadline-bound jobs;
+their results re-enter the actor as internal events. Long network work therefore
+cannot stall pause, remove, snapshot, or shutdown commands. Network, disk,
+scheduling, and future transport implementations stay behind this API.
+
+Recurring snapshots contain summaries. File lists remain engine-owned and are
+requested in bounded pages only for the selected inspector item.
+
+## Desktop adapter
+
+The Tauri crate validates IPC inputs, resolves portable platform paths, invokes
+the engine, and forwards engine events. It owns single-instance coordination,
+the state-directory lock, graceful close, and bounded diagnostic logging. It
+must not grow tracker, peer-wire, or piece-selection logic.
+
+## Frontend
+
+All Tauri calls live in `src/bridge`. Features own their components and
+presentation state. Operation state is scoped per download, so a pending magnet
+does not disable unrelated controls. Shared visual values are CSS tokens,
+allowing broad restyling without rewriting components.

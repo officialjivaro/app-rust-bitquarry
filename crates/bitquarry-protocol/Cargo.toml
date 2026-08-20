@@ -1,0 +1,13 @@
+[package]
+name = "bitquarry-protocol"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Bounded BitTorrent protocol primitives for BitQuarry"
+
+[dependencies]
+sha1 = "0.10"
+
+[lints.rust]
+unsafe_code = "forbid"
+

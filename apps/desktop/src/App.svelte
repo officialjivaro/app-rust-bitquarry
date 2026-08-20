@@ -1,0 +1,272 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { appState } from './app/app-state.svelte';
+  import type { TorrentSummary } from './bridge';
+  import DownloadList from './components/DownloadList.svelte';
+  import Inspector from './components/Inspector.svelte';
+  import MagnetModal from './components/MagnetModal.svelte';
+  import ReuseExistingModal from './components/ReuseExistingModal.svelte';
+  import Sidebar from './components/Sidebar.svelte';
+  import StatusBar from './components/StatusBar.svelte';
+  import ToastStack from './components/ToastStack.svelte';
+  import Toolbar from './components/Toolbar.svelte';
+
+  let mobileInspectorOpen = $state(false);
+
+  onMount(() => {
+    void appState.initialize();
+    return appState.destroy;
+  });
+
+  function selectTorrent(torrent: TorrentSummary) {
+    appState.selectTorrent(torrent.id);
+    mobileInspectorOpen = true;
+  }
+
+  function closeInspector() {
+    mobileInspectorOpen = false;
+    appState.selectTorrent(null);
+  }
+
+  function handleKeyboard(event: KeyboardEvent) {
+    if (event.defaultPrevented) return;
+
+    if (event.key === 'Escape') {
+      if (appState.reuseConfirmationTorrentId) appState.closeReuseConfirmation();
+      else if (appState.magnetModalOpen) appState.closeMagnetModal();
+      else if (mobileInspectorOpen) closeInspector();
+      return;
+    }
+
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    const key = event.key.toLocaleLowerCase();
+
+    if (key === 'l') {
+      event.preventDefault();
+      appState.openMagnetModal();
+    } else if (key === 'o') {
+      event.preventDefault();
+      void appState.addTorrentFile();
+    }
+  }
+</script>
+
+<svelte:window onkeydown={handleKeyboard} />
+
+<a class="skip-link" href="#download-queue">Skip to downloads</a>
+
+<div class="app-shell">
+  <Sidebar
+    activeFilter={appState.filter}
+    counts={appState.counts}
+    runtime={appState.runtime}
+    onSelect={appState.setFilter}
+  />
+
+  <main class="workspace">
+    <Toolbar
+      searchQuery={appState.searchQuery}
+      theme={appState.theme}
+      addTorrentBusy={appState.fileAddBusy}
+      onSearch={appState.setSearchQuery}
+      onAddTorrent={() => void appState.addTorrentFile()}
+      onAddMagnet={appState.openMagnetModal}
+      onToggleTheme={appState.toggleTheme}
+    />
+
+    <div class="content-grid">
+      <div class="queue-pane" id="download-queue" tabindex="-1">
+        <DownloadList
+          torrents={appState.filteredTorrents}
+          selectedTorrentId={appState.selectedTorrentId}
+          filter={appState.filter}
+          searching={Boolean(appState.searchQuery.trim())}
+          loading={appState.loading}
+          operations={appState.torrentOperations}
+          onSelect={selectTorrent}
+          onToggle={(torrent) => void appState.toggleTorrent(torrent)}
+          onCancel={(torrent) => void appState.cancelTorrent(torrent)}
+          onRetry={(torrent) => void appState.retryTorrent(torrent)}
+          onAddTorrent={() => void appState.addTorrentFile()}
+          onAddMagnet={appState.openMagnetModal}
+        />
+      </div>
+
+      <button
+        class:visible={mobileInspectorOpen && appState.selectedTorrent !== null}
+        class="inspector-scrim"
+        type="button"
+        aria-label="Close download details"
+        tabindex={mobileInspectorOpen ? 0 : -1}
+        onclick={closeInspector}
+      ></button>
+
+      <div class:open={mobileInspectorOpen && appState.selectedTorrent !== null} class="inspector-panel">
+        <Inspector
+          torrent={appState.selectedTorrent}
+          filePage={appState.selectedFilePage}
+          operation={appState.selectedTorrent ? appState.torrentOperation(appState.selectedTorrent.id) : undefined}
+          onClose={closeInspector}
+          onToggle={(torrent) => void appState.toggleTorrent(torrent)}
+          onCancel={(torrent) => void appState.cancelTorrent(torrent)}
+          onRetry={(torrent) => void appState.retryTorrent(torrent)}
+          onRemove={(torrent) => void appState.removeTorrent(torrent)}
+          onPreviousFiles={appState.previousFilePage}
+          onNextFiles={appState.nextFilePage}
+          onReloadFiles={(torrentId, offset) => void appState.loadTorrentFiles(torrentId, offset)}
+        />
+      </div>
+    </div>
+
+    <StatusBar aggregate={appState.aggregate} />
+  </main>
+</div>
+
+<MagnetModal
+  open={appState.magnetModalOpen}
+  defaultDestination={appState.settings.defaultDownloadPath}
+  busy={appState.magnetSubmitBusy}
+  onClose={appState.closeMagnetModal}
+  onSubmit={appState.addMagnet}
+  onChooseFolder={appState.chooseDownloadFolder}
+/>
+
+<ReuseExistingModal
+  open={appState.reuseConfirmationTorrentId !== null}
+  torrent={appState.reuseConfirmationTorrent}
+  conflict={appState.reuseConfirmationConflict}
+  busy={appState.reuseConfirmationTorrentId
+    ? Boolean(appState.torrentOperation(appState.reuseConfirmationTorrentId))
+    : false}
+  onClose={appState.closeReuseConfirmation}
+  onConfirm={() => void appState.confirmReuseExisting()}
+/>
+
+<ToastStack toasts={appState.toasts} onDismiss={appState.dismissToast} />
+
+<style>
+  .app-shell {
+    position: relative;
+    isolation: isolate;
+    width: 100%;
+    height: 100dvh;
+    display: grid;
+    grid-template-columns: 208px minmax(0, 1fr);
+    background: var(--app-bg);
+    overflow: hidden;
+  }
+
+  .workspace {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    overflow: hidden;
+  }
+
+  .workspace::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: -220px;
+    left: 12%;
+    width: 520px;
+    height: 420px;
+    border-radius: 50%;
+    background: var(--ambient-glow);
+    filter: blur(20px);
+    pointer-events: none;
+  }
+
+  .content-grid {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(390px, 1fr) 316px;
+    overflow: hidden;
+  }
+
+  .queue-pane {
+    min-width: 0;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+
+  .queue-pane:focus {
+    outline: none;
+  }
+
+  .inspector-panel {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .inspector-scrim {
+    display: none;
+  }
+
+  @media (max-width: 980px) {
+    .content-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .inspector-panel {
+      position: fixed;
+      z-index: 65;
+      top: 0;
+      right: 0;
+      width: min(370px, calc(100vw - 40px));
+      height: 100dvh;
+      border-left: 1px solid var(--border-strong);
+      box-shadow: var(--shadow-panel);
+      transform: translateX(calc(100% + 16px));
+      visibility: hidden;
+      transition: transform 210ms ease, visibility 210ms;
+    }
+
+    .inspector-panel.open {
+      transform: translateX(0);
+      visibility: visible;
+    }
+
+    .inspector-scrim {
+      position: fixed;
+      z-index: 60;
+      inset: 0;
+      display: block;
+      border: 0;
+      background: var(--backdrop-light);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 180ms ease, visibility 180ms;
+    }
+
+    .inspector-scrim.visible {
+      opacity: 1;
+      visibility: visible;
+    }
+  }
+
+  @media (max-width: 800px) {
+    .app-shell {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 70px minmax(0, 1fr);
+    }
+
+    .workspace {
+      height: calc(100dvh - 70px);
+    }
+  }
+
+  @media (max-width: 460px) {
+    .inspector-panel {
+      width: calc(100vw - 18px);
+    }
+  }
+</style>
