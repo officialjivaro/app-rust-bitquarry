@@ -1,0 +1,11 @@
+/target/
+/apps/desktop/node_modules/
+/apps/desktop/dist/
+/apps/desktop/.svelte-kit/
+/apps/desktop/src-tauri/target/
+/BitQuarry-data/
+/dist/
+/.pnpm-store/
+*.log
+.DS_Store
+Thumbs.db

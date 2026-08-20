@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bitquarry-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+          components: rustfmt, clippy
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.16.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: pnpm install --frozen-lockfile
+      - name: Rust format
+        run: cargo fmt --check
+      - name: Rust lint
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Rust tests
+        run: cargo test --locked --workspace
+      - name: Frontend tests
+        working-directory: apps/desktop
+        run: pnpm test
+      - name: Frontend checks
+        working-directory: apps/desktop
+        run: pnpm check
+      - name: Frontend build
+        working-directory: apps/desktop
+        run: pnpm build
+      - name: Portable executable
+        working-directory: apps/desktop
+        run: pnpm tauri build --no-bundle -- --locked
+      - name: Third-party notices
+        run: .\scripts\generate-third-party-notices.ps1
+      - name: Third-party notices are current
+        run: git diff --exit-code -- THIRD-PARTY-NOTICES.txt
+
+  supply-chain:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          rust-version: 1.97.1
+          command: check advisories bans licenses sources
+          arguments: ""
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.16.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: pnpm install --frozen-lockfile
+      - name: Audit production JavaScript dependencies
+        working-directory: apps/desktop
+        run: pnpm audit --prod --audit-level high
