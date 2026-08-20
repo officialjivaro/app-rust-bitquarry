@@ -59,15 +59,16 @@ $lines.Add("")
 $lines.Add("JavaScript dependencies (including build and test tooling)")
 $lines.Add("--------------------------------------------------------")
 
-# Enumerating installed package manifests works offline and avoids depending on
-# pnpm's mutable global store index. Over-including build tools is intentional:
-# a notice file may list more software than the shipped executable uses.
-$virtualStore = Join-Path $desktopDirectory "node_modules\.pnpm"
-if (-not (Test-Path -LiteralPath $virtualStore -PathType Container)) {
+# Enumerating installed package manifests works offline and supports both
+# pnpm's isolated and hoisted layouts. Over-including build tools is
+# intentional: a notice file may list more software than the shipped
+# executable uses.
+$nodeModules = Join-Path $desktopDirectory "node_modules"
+if (-not (Test-Path -LiteralPath $nodeModules -PathType Container)) {
     throw "frontend dependencies are not installed; run pnpm install --frozen-lockfile"
 }
 
-$javascriptPackages = Get-ChildItem -LiteralPath $virtualStore -Recurse -File -Filter package.json |
+$javascriptPackages = Get-ChildItem -LiteralPath $nodeModules -Recurse -File -Filter package.json |
     ForEach-Object {
         try {
             Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json
@@ -82,6 +83,10 @@ $javascriptPackages = Get-ChildItem -LiteralPath $virtualStore -Recurse -File -F
         (Get-OptionalPropertyValue -InputObject $_ -Name "version")
     } |
     Sort-Object name, version -Unique
+
+if (-not $javascriptPackages) {
+    throw "no frontend package manifests were found under $nodeModules"
+}
 
 foreach ($package in $javascriptPackages) {
     $licenseValue = Get-OptionalPropertyValue -InputObject $package -Name "license"

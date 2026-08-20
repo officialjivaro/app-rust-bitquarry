@@ -16,6 +16,11 @@ controls for existing downloads. Destination collisions are rejected by
 default, and the UI loads large file lists in bounded pages. Protocol encryption
 and v2-only torrents are intentionally deferred.
 
+The source and desktop UI were reconstructed after a workstation reset and
+verified on 2026-08-20. The current portable archive is a fully tested but
+unsigned development artifact. Authenticode signing is the remaining blocker
+before public distribution; see `docs/recovery-status.md` for the handoff plan.
+
 The repository is deliberately split into reusable layers:
 
 - `crates/bitquarry-protocol` parses and encodes BitTorrent data.

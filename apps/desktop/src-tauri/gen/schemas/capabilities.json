@@ -1,0 +1,1 @@
+{"main":{"identifier":"main","description":"Minimum permissions required by the local BitQuarry interface.","local":true,"windows":["main"],"permissions":["core:event:allow-listen","core:event:allow-unlisten","dialog:allow-open"]}}
