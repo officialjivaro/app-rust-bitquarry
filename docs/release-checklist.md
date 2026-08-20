@@ -18,12 +18,14 @@
 - [ ] JavaScript high-severity audit passes or has a documented exception
 - [ ] release archive includes `LICENSE-MIT`, `LICENSE-APACHE`, `THIRD-PARTY-NOTICES.txt`, and checksum
 - [ ] executable version and product metadata match the tag
-- [ ] public executable is Authenticode-signed and signature is verified
-- [ ] checksum and signing certificate identity are published with release notes
+- [ ] release manifest records the Authenticode status accurately
+- [ ] unsigned packages clearly disclose Unknown Publisher behavior and publish SHA-256 checksums
+- [ ] update artifacts and metadata have a valid application-update signature when automatic updates are enabled
 
 ## Privacy and recovery
 
 - [ ] logs contain no magnet URI, tracker credential, filename, or absolute user path
-- [ ] startup failure is visible and points to the portable log directory
-- [ ] `BitQuarry-data` contains all application-owned mutable state
+- [ ] proxy credentials are absent from settings, logs, events, and crash text
+- [ ] startup failure is visible and points to the per-user log directory
+- [ ] `%USERPROFILE%\Jivaro\BitQuarry` contains all application-owned mutable state
 - [ ] clean close completes within five seconds during an active transfer

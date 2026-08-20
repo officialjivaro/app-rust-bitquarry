@@ -17,7 +17,7 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-bitquarry-engine = { path = "../../../crates/bitquarry-engine", version = "0.2.0" }
+bitquarry-engine = { path = "../../../crates/bitquarry-engine", version = "0.3.0" }
 dunce = "1"
 fs2 = "0.4"
 serde = { version = "1", features = ["derive"] }

@@ -4,22 +4,26 @@ BitQuarry is a lightweight, Windows-first BitTorrent desktop downloader built wi
 
 ## Current build
 
-BitQuarry 0.2 is an installer-free Windows application. It keeps downloads,
-resume data, DHT state, logs, and WebView data in a `BitQuarry-data` folder
-beside the executable. Windows may show a SmartScreen warning for unsigned
-development builds. BitQuarry uses the WebView2 runtime included with current
-supported Windows installations.
+BitQuarry 0.3 is an installer-free Windows application. Application-owned data
+is kept under `%USERPROFILE%\Jivaro\BitQuarry`, separated into durable config,
+downloads, engine state, managed metainfo, logs, and disposable cache folders.
+Windows may show a SmartScreen warning for unsigned development builds.
+BitQuarry uses the WebView2 runtime included with current supported Windows
+installations.
 
-Version 0.2 downloads BitTorrent v1 `.torrent` files and magnets through
-trackers, DHT, and explicit magnet peers. Adds are cancellable and never block
-controls for existing downloads. Destination collisions are rejected by
-default, and the UI loads large file lists in bounded pages. Protocol encryption
-and v2-only torrents are intentionally deferred.
+Version 0.3 downloads BitTorrent v1 `.torrent` files and magnets through
+trackers, DHT, and explicit magnet peers. A preflight displays metadata and lets
+the user choose files, destination, rate limits, and seeding behavior before
+downloading. Settings persist atomically; queue order and active limits survive
+restart; completed downloads seed at a configurable 100 kbps default upload
+cap. Removal keeps payload and managed metainfo unless the user explicitly
+selects permanent deletion. Protocol encryption and v2-only torrents remain
+deferred.
 
-The source and desktop UI were reconstructed after a workstation reset and
-verified on 2026-08-20. The current portable archive is a fully tested but
-unsigned development artifact. Authenticode signing is the remaining blocker
-before public distribution; see `docs/recovery-status.md` for the handoff plan.
+The source and desktop UI were reconstructed after a workstation reset and the
+v0.3 core-controls milestone was verified on 2026-08-21. Direct packages remain
+unsigned for now and include SHA-256 checksums. The accepted path to the public
+jtorrent.net release is recorded in `docs/build-plan.md`.
 
 The repository is deliberately split into reusable layers:
 
@@ -66,5 +70,6 @@ checksums, and create a portable license-bearing archive, run:
 .\scripts\build-portable.ps1
 ```
 
-Code signing is a separate release-owner step because it requires an
-Authenticode certificate.
+Windows Authenticode signing is deferred. Direct packages record their unsigned
+status and include SHA-256 checksums. Future automatic-update packages use a
+separate cryptographic update signature whose private key is never committed.

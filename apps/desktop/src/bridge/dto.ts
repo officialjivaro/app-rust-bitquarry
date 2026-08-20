@@ -10,6 +10,17 @@ export type TorrentStatus =
   | 'seeding'
   | 'error';
 
+export interface RateLimits {
+  downloadLimitKbps: number | null;
+  uploadLimitKbps: number | null;
+}
+
+export type SeedingPolicy =
+  | { mode: 'disabled' }
+  | { mode: 'unlimited' }
+  | { mode: 'ratio'; ratio: number }
+  | { mode: 'time'; minutes: number };
+
 export interface TorrentSummary {
   id: string;
   name: string;
@@ -28,8 +39,13 @@ export interface TorrentSummary {
   savePath: string;
   infoHash: string;
   fileCount: number;
+  queuePosition: number;
+  rateLimits: RateLimits;
+  seedingPolicy: SeedingPolicy;
+  usesDefaultSeedingPolicy: boolean;
   errorMessage?: string;
 }
+
 export interface AggregateStats {
   downloadSpeedBps: number;
   uploadSpeedBps: number;
@@ -37,13 +53,24 @@ export interface AggregateStats {
   activeTorrents: number;
 }
 
-export interface AppSettings {
-  defaultDownloadPath: string;
-  stopSeedingWhenComplete: boolean;
-  theme: Theme;
-}
-
 export type Theme = 'dark' | 'light';
+export type SeedingMode = 'disabled' | 'unlimited' | 'ratio' | 'time';
+
+export interface AppSettings {
+  version: number;
+  downloads: { defaultPath: string };
+  bandwidth: RateLimits;
+  queue: {
+    maxActiveDownloads: number;
+    maxActiveSeeds: number;
+  };
+  seeding: {
+    mode: SeedingMode;
+    ratioLimit: number;
+    timeLimitMinutes: number;
+  };
+  appearance: { theme: Theme };
+}
 
 export interface AppSnapshot {
   revision: number;
@@ -69,6 +96,47 @@ export interface TorrentFilePage {
   files: TorrentFile[];
 }
 
+export interface AddPreview {
+  token: string;
+  infoHash: string;
+  name: string;
+  source: TorrentSource;
+  totalBytes: number;
+  fileCount: number;
+  trackers: string[];
+  files: TorrentFile[];
+}
+
+export interface PreviewFilePage {
+  token: string;
+  offset: number;
+  limit: number;
+  total: number;
+  files: TorrentFile[];
+}
+
+export type FileSelection =
+  | { mode: 'all-except'; except: number[] }
+  | { mode: 'only'; include: number[] };
+
+export interface AddPreviewInput {
+  token: string;
+  destination: string;
+  selection: FileSelection;
+  startPaused: boolean;
+  downloadLimitKbps: number | null;
+  uploadLimitKbps: number | null;
+  seedingPolicy: SeedingPolicy | null;
+}
+
+export interface RemoveTorrentInput {
+  torrentId: string;
+  deleteData: boolean;
+  deleteMetainfo: boolean;
+}
+
+export type QueueMove = 'up' | 'down';
+
 export interface EngineAlert {
   code: string;
   message: string;
@@ -78,20 +146,6 @@ export interface EngineAlert {
 export type EngineEvent =
   | { type: 'snapshot'; data: AppSnapshot }
   | { type: 'alert'; data: EngineAlert };
-
-export interface AddTorrentFileInput {
-  path: string;
-  destination: string;
-}
-
-export interface AddMagnetInput {
-  magnetUri: string;
-  destination: string;
-}
-
-export interface RemoveTorrentInput {
-  torrentId: string;
-}
 
 export interface DestinationConflict {
   torrentId: string;

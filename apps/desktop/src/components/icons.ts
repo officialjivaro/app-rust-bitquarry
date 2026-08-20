@@ -20,7 +20,10 @@ export type IconName =
   | 'chevron-left'
   | 'chevron-right'
   | 'check'
-  | 'alert';
+  | 'alert'
+  | 'settings'
+  | 'arrow-up'
+  | 'arrow-down';
 
 export const ICON_PATHS: Record<IconName, string[]> = {
   all: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z'],
@@ -44,5 +47,8 @@ export const ICON_PATHS: Record<IconName, string[]> = {
   'chevron-left': ['m15 18-6-6 6-6'],
   'chevron-right': ['m9 18 6-6-6-6'],
   check: ['m20 6-11 11-5-5'],
-  alert: ['M12 3 2 21h20z', 'M12 9v4', 'M12 17h.01']
+  alert: ['M12 3 2 21h20z', 'M12 9v4', 'M12 17h.01'],
+  settings: ['M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z', 'M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2 3.46-.08-.02a1.7 1.7 0 0 0-1.8-.32l-1.1.64a1.7 1.7 0 0 0-.84 1.68V22h-4v-.1a1.7 1.7 0 0 0-.84-1.68l-1.1-.64a1.7 1.7 0 0 0-1.8.32l-.08.02-2-3.46.06-.06A1.7 1.7 0 0 0 4.6 15v-1.28a1.7 1.7 0 0 0-1.18-1.62L3.34 12l2-3.46.08.02a1.7 1.7 0 0 0 1.8.32l1.1-.64A1.7 1.7 0 0 0 9.16 6.6V6h4v.1a1.7 1.7 0 0 0 .84 1.68l1.1.64a1.7 1.7 0 0 0 1.8-.32l.08-.02 2 3.46-.06.06a1.7 1.7 0 0 0-.34 1.88Z'],
+  'arrow-up': ['M12 19V5', 'm6 11 6-6 6 6'],
+  'arrow-down': ['M12 5v14', 'm18 13-6 6-6-6']
 };

@@ -21,7 +21,7 @@ responsive.
 Existing destination files are rejected by default. Reusing verified torrent
 data is a separate, explicit policy and still does not grant permission to
 blindly overwrite unrelated bytes. Paths that traverse links, reparse points, or
-BitQuarry's internal portable-data folders are rejected.
+BitQuarry's internal per-user state folders are rejected.
 
 Recurring snapshots contain queue summaries only. File lists are fetched in
 bounded pages when the inspector needs them.

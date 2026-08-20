@@ -1,9 +1,13 @@
 import type {
-  AddMagnetInput,
-  AddTorrentFileInput,
+  AddPreview,
+  AddPreviewInput,
+  AppSettings,
   AppSnapshot,
   EngineEvent,
+  PreviewFilePage,
+  QueueMove,
   RemoveTorrentInput,
+  SeedingPolicy,
   TorrentFile,
   TorrentFilePage,
   TorrentSummary
@@ -12,6 +16,19 @@ import type { BitQuarryBridge } from './types';
 
 const GIB = 1024 ** 3;
 const MIB = 1024 ** 2;
+
+function defaultSeedingPolicy(settings: AppSettings): SeedingPolicy {
+  switch (settings.seeding.mode) {
+    case 'ratio':
+      return { mode: 'ratio', ratio: settings.seeding.ratioLimit };
+    case 'time':
+      return { mode: 'time', minutes: settings.seeding.timeLimitMinutes };
+    case 'disabled':
+      return { mode: 'disabled' };
+    case 'unlimited':
+      return { mode: 'unlimited' };
+  }
+}
 
 function mockFiles(prefix: string, sizes: number[], progress: number): TorrentFile[] {
   return sizes.map((sizeBytes, index) => ({
@@ -48,7 +65,11 @@ const initialTorrents: TorrentSummary[] = [
     addedAt: '2026-08-11T04:32:00.000Z',
     savePath: 'C:\\Users\\Demo\\Downloads',
     infoHash: '7f3bb738fd42f4ad31569c14a7b84bba96de5e76',
-    fileCount: 3
+    fileCount: 3,
+    queuePosition: 0,
+    rateLimits: { downloadLimitKbps: null, uploadLimitKbps: null },
+    seedingPolicy: { mode: 'unlimited' },
+    usesDefaultSeedingPolicy: true
   },
   {
     id: 'tq-open-blueprints',
@@ -67,7 +88,11 @@ const initialTorrents: TorrentSummary[] = [
     addedAt: '2026-08-11T03:09:00.000Z',
     savePath: 'C:\\Users\\Demo\\Downloads',
     infoHash: 'e4c769d32f56fa6c75bdc39e3e953a2fdd785c71',
-    fileCount: 3
+    fileCount: 3,
+    queuePosition: 1,
+    rateLimits: { downloadLimitKbps: null, uploadLimitKbps: null },
+    seedingPolicy: { mode: 'unlimited' },
+    usesDefaultSeedingPolicy: true
   },
   {
     id: 'tq-night-skies',
@@ -86,7 +111,11 @@ const initialTorrents: TorrentSummary[] = [
     addedAt: '2026-08-10T22:15:00.000Z',
     savePath: 'C:\\Users\\Demo\\Downloads',
     infoHash: '3218a499f9662b888c732e32bba8f7c638d70ddf',
-    fileCount: 3
+    fileCount: 3,
+    queuePosition: 2,
+    rateLimits: { downloadLimitKbps: null, uploadLimitKbps: null },
+    seedingPolicy: { mode: 'unlimited' },
+    usesDefaultSeedingPolicy: true
   },
   {
     id: 'tq-stalled-magnet',
@@ -106,6 +135,10 @@ const initialTorrents: TorrentSummary[] = [
     savePath: 'C:\\Users\\Demo\\Downloads',
     infoHash: '96c70f2d451e1b912f9add592f7892f39e94fb05',
     fileCount: 0,
+    queuePosition: 3,
+    rateLimits: { downloadLimitKbps: null, uploadLimitKbps: null },
+    seedingPolicy: { mode: 'unlimited' },
+    usesDefaultSeedingPolicy: true,
     errorMessage: 'Metadata lookup timed out. Check your connection, then retry.'
   }
 ];
@@ -134,16 +167,21 @@ export function createMockBridge(): BitQuarryBridge {
   let revision = 1;
   let sequence = 1;
   const listeners = new Set<(event: EngineEvent) => void>();
+  const previews = new Map<string, AddPreview>();
+  let settings: AppSettings = {
+    version: 1,
+    downloads: { defaultPath: 'C:\\Users\\Demo\\Jivaro\\BitQuarry\\downloads' },
+    bandwidth: { downloadLimitKbps: null, uploadLimitKbps: 100 },
+    queue: { maxActiveDownloads: 3, maxActiveSeeds: 5 },
+    seeding: { mode: 'unlimited', ratioLimit: 2, timeLimitMinutes: 60 },
+    appearance: { theme: 'dark' }
+  };
 
   const snapshot = (): AppSnapshot => ({
     revision,
     torrents: clone(torrents),
     aggregate: aggregate(torrents),
-    settings: {
-      defaultDownloadPath: 'C:\\Users\\Demo\\Downloads',
-      stopSeedingWhenComplete: true,
-      theme: 'dark'
-    }
+    settings: clone(settings)
   });
   const publish = () => {
     revision += 1;
@@ -171,12 +209,56 @@ export function createMockBridge(): BitQuarryBridge {
     async chooseDownloadFolder() {
       return 'C:\\Users\\Demo\\Downloads';
     },
-    async addTorrentFile(input: AddTorrentFileInput) {
+    async inspectTorrentFile(path: string) {
+      const token = `preview-file-${sequence++}`;
+      const preview: AddPreview = {
+        token,
+        infoHash: `a18d97c8c4366036b26cc79f41f6d20f${String(sequence).padStart(8, '0')}`,
+        name: path.split(/[\\/]/).at(-1)?.replace(/\.torrent$/i, '') || 'New torrent',
+        source: 'torrent-file',
+        totalBytes: 1.5 * GIB,
+        fileCount: 3,
+        trackers: ['https://tracker.example'],
+        files: mockFiles('Preview', [300 * MIB, 500 * MIB, 736 * MIB], 0)
+      };
+      previews.set(token, clone(preview));
+      return preview;
+    },
+    async inspectMagnet(magnetUri: string) {
+      const query = new URLSearchParams(magnetUri.slice(magnetUri.indexOf('?') + 1));
+      const token = `preview-magnet-${sequence++}`;
+      const preview: AddPreview = {
+        token,
+        infoHash: query.getAll('xt')[0]?.split(':').at(-1) ?? '0123456789abcdef0123456789abcdef01234567',
+        name: query.get('dn')?.trim() || 'Magnet download',
+        source: 'magnet',
+        totalBytes: 900 * MIB,
+        fileCount: 2,
+        trackers: ['udp://tracker.example:6969'],
+        files: mockFiles('Magnet', [400 * MIB, 500 * MIB], 0)
+      };
+      previews.set(token, clone(preview));
+      return preview;
+    },
+    async getPreviewFiles(token, offset, limit): Promise<PreviewFilePage> {
+      const preview = previews.get(token);
+      if (!preview) throw new Error('Preview expired.');
+      return {
+        token,
+        offset,
+        limit,
+        total: preview.fileCount,
+        files: clone(preview.files.slice(offset, offset + limit))
+      };
+    },
+    async addPreview(input: AddPreviewInput) {
+      const preview = previews.get(input.token);
+      if (!preview) throw new Error('Preview expired.');
       const id = `tq-local-${sequence++}`;
       const torrent: TorrentSummary = {
         id,
-        name: input.path.split(/[\\/]/).at(-1)?.replace(/\.torrent$/i, '') || 'New torrent',
-        source: 'torrent-file',
+        name: preview.name,
+        source: preview.source,
         status: 'queued',
         progress: 0,
         downloadedBytes: 0,
@@ -189,40 +271,37 @@ export function createMockBridge(): BitQuarryBridge {
         ratio: 0,
         addedAt: new Date().toISOString(),
         savePath: input.destination,
-        infoHash: `a18d97c8c4366036b26cc79f41f6d20f${String(sequence).padStart(8, '0')}`,
-        fileCount: 0
+        infoHash: preview.infoHash,
+        fileCount: preview.fileCount,
+        queuePosition: torrents.length,
+        rateLimits: {
+          downloadLimitKbps: input.downloadLimitKbps,
+          uploadLimitKbps: input.uploadLimitKbps
+        },
+        seedingPolicy: input.seedingPolicy ?? defaultSeedingPolicy(settings),
+        usesDefaultSeedingPolicy: input.seedingPolicy === null
       };
       torrents = [torrent, ...torrents];
-      files[id] = [];
+      files[id] = clone(preview.files);
+      previews.delete(input.token);
       publish();
       return clone(torrent);
     },
-    async addMagnet(input: AddMagnetInput) {
-      const query = new URLSearchParams(input.magnetUri.slice(input.magnetUri.indexOf('?') + 1));
-      const id = `tq-magnet-${sequence++}`;
-      const torrent: TorrentSummary = {
-        id,
-        name: query.get('dn')?.trim() || 'Fetching magnet metadata…',
-        source: 'magnet',
-        status: 'fetching-metadata',
-        progress: 0,
-        downloadedBytes: 0,
-        totalBytes: 0,
-        uploadedBytes: 0,
-        downloadSpeedBps: 0,
-        uploadSpeedBps: 0,
-        peersConnected: 0,
-        etaSeconds: null,
-        ratio: 0,
-        addedAt: new Date().toISOString(),
-        savePath: input.destination,
-        infoHash: query.getAll('xt')[0]?.split(':').at(-1) ?? 'pending',
-        fileCount: 0
-      };
-      torrents = [torrent, ...torrents];
-      files[id] = [];
+    async updateSettings(next) {
+      settings = clone(next);
       publish();
-      return clone(torrent);
+      return clone(settings);
+    },
+    async moveTorrent(id: string, direction: QueueMove) {
+      const index = torrents.findIndex((torrent) => torrent.id === id);
+      const target = direction === 'up' ? Math.max(0, index - 1) : Math.min(torrents.length - 1, index + 1);
+      if (index < 0 || index === target) return;
+      const currentTorrent = torrents[index]!;
+      const targetTorrent = torrents[target]!;
+      torrents[index] = targetTorrent;
+      torrents[target] = currentTorrent;
+      torrents.forEach((torrent, position) => (torrent.queuePosition = position));
+      publish();
     },
     async pauseTorrent(id) {
       const torrent = find(id);

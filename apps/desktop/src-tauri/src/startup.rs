@@ -1,35 +1,44 @@
 use std::error::Error;
 
-use bitquarry_engine::{Engine, EngineConfig};
+use bitquarry_engine::{Engine, EngineConfig, TorrentRateLimits};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
-use crate::dto::SettingsDto;
 use crate::instance::StateLock;
-use crate::paths::PortablePaths;
+use crate::paths::AppPaths;
+use crate::settings::{AppSettings, SeedingMode};
 use crate::state::DesktopState;
 
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn Error>> {
-    let paths = PortablePaths::resolve()?;
+    let paths = AppPaths::resolve()?;
     paths.prepare()?;
     let state_lock = StateLock::acquire(&paths.lock_file)?;
     crate::logging::initialize(&paths.logs_dir)?;
     tracing::info!("BitQuarry desktop startup began");
 
-    let config = EngineConfig::new(&paths.downloads_dir, &paths.state_dir);
-    let settings = SettingsDto::new(
-        &config.default_download_dir,
-        config.stop_seeding_when_complete,
-    );
+    let settings = crate::settings::load_or_create(
+        &paths.settings_file,
+        AppSettings::defaults(paths.downloads_dir.clone()),
+    )?;
+    let mut config = EngineConfig::new(&settings.downloads.default_path, &paths.engine_state_dir);
+    config.stop_seeding_when_complete = settings.seeding.mode == SeedingMode::Disabled;
+    config.default_seeding_policy = settings.seeding.engine_policy();
+    config.managed_metainfo_dir = Some(paths.metainfo_dir.clone());
+    config.global_rate_limits = TorrentRateLimits {
+        download_limit_kbps: settings.bandwidth.download_limit_kbps,
+        upload_limit_kbps: settings.bandwidth.upload_limit_kbps,
+    };
+    config.max_active_downloads = usize::from(settings.queue.max_active_downloads);
+    config.max_active_seeds = usize::from(settings.queue.max_active_seeds);
     let engine = tauri::async_runtime::block_on(Engine::start(config))?;
     let handle = engine.handle();
     let webview_dir = paths.webview_dir.clone();
-    app.manage(DesktopState::new(engine, settings.clone(), state_lock));
-    crate::events::forward(app.handle().clone(), handle, settings);
+    app.manage(DesktopState::new(engine, settings, paths, state_lock));
+    crate::events::forward(app.handle().clone(), handle);
 
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("BitQuarry")
-        .inner_size(1240.0, 780.0)
-        .min_inner_size(920.0, 620.0)
+        .inner_size(1280.0, 720.0)
+        .min_inner_size(960.0, 540.0)
         .resizable(true)
         .center()
         .visible(false)
@@ -45,7 +54,7 @@ pub fn show_startup_error(error: &dyn Error) {
     let message = format!(
         "BitQuarry could not start.\n\n{}\n\nDiagnostic logs: {}",
         error,
-        PortablePaths::log_hint().display()
+        AppPaths::log_hint().display()
     );
     #[cfg(windows)]
     show_windows_error(&message);
