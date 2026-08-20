@@ -25,6 +25,7 @@ export default defineConfig({
     sourcemap: false
   },
   test: {
+    globals: true,
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.ts'],
