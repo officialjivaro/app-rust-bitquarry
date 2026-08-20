@@ -3,9 +3,12 @@
   import { appState } from './app/app-state.svelte';
   import type { TorrentSummary } from './bridge';
   import DownloadList from './components/DownloadList.svelte';
+  import AddPreviewModal from './components/AddPreviewModal.svelte';
   import Inspector from './components/Inspector.svelte';
   import MagnetModal from './components/MagnetModal.svelte';
   import ReuseExistingModal from './components/ReuseExistingModal.svelte';
+  import RemovalModal from './components/RemovalModal.svelte';
+  import SettingsModal from './components/SettingsModal.svelte';
   import Sidebar from './components/Sidebar.svelte';
   import StatusBar from './components/StatusBar.svelte';
   import ToastStack from './components/ToastStack.svelte';
@@ -32,7 +35,10 @@
     if (event.defaultPrevented) return;
 
     if (event.key === 'Escape') {
-      if (appState.reuseConfirmationTorrentId) appState.closeReuseConfirmation();
+      if (appState.removalTorrentId) appState.closeRemoval();
+      else if (appState.reuseConfirmationTorrentId) appState.closeReuseConfirmation();
+      else if (appState.addPreview) appState.closeAddPreview();
+      else if (appState.settingsModalOpen) appState.closeSettings();
       else if (appState.magnetModalOpen) appState.closeMagnetModal();
       else if (mobileInspectorOpen) closeInspector();
       return;
@@ -72,6 +78,7 @@
       onAddTorrent={() => void appState.addTorrentFile()}
       onAddMagnet={appState.openMagnetModal}
       onToggleTheme={appState.toggleTheme}
+      onOpenSettings={appState.openSettings}
     />
 
     <div class="content-grid">
@@ -111,6 +118,7 @@
           onCancel={(torrent) => void appState.cancelTorrent(torrent)}
           onRetry={(torrent) => void appState.retryTorrent(torrent)}
           onRemove={(torrent) => void appState.removeTorrent(torrent)}
+          onMove={(torrent, direction) => void appState.moveTorrent(torrent, direction)}
           onPreviousFiles={appState.previousFilePage}
           onNextFiles={appState.nextFilePage}
           onReloadFiles={(torrentId, offset) => void appState.loadTorrentFiles(torrentId, offset)}
@@ -124,11 +132,38 @@
 
 <MagnetModal
   open={appState.magnetModalOpen}
-  defaultDestination={appState.settings.defaultDownloadPath}
+  defaultDestination={appState.settings.downloads.defaultPath}
   busy={appState.magnetSubmitBusy}
   onClose={appState.closeMagnetModal}
   onSubmit={appState.addMagnet}
   onChooseFolder={appState.chooseDownloadFolder}
+/>
+
+<AddPreviewModal
+  preview={appState.addPreview}
+  page={appState.previewPage}
+  defaultDestination={appState.previewDestination}
+  busy={appState.previewAddBusy}
+  onClose={appState.closeAddPreview}
+  onSubmit={appState.submitAddPreview}
+  onChooseFolder={appState.chooseDownloadFolder}
+  onLoadPage={(offset) => void appState.loadPreviewFiles(offset)}
+/>
+
+<SettingsModal
+  open={appState.settingsModalOpen}
+  settings={appState.settings}
+  busy={appState.settingsSaveBusy}
+  onClose={appState.closeSettings}
+  onSave={appState.saveSettings}
+  onChooseFolder={appState.chooseDownloadFolder}
+/>
+
+<RemovalModal
+  torrent={appState.removalTorrent}
+  busy={appState.removalTorrent ? Boolean(appState.torrentOperation(appState.removalTorrent.id)) : false}
+  onClose={appState.closeRemoval}
+  onConfirm={(options) => void appState.confirmRemoval(options)}
 />
 
 <ReuseExistingModal

@@ -32,8 +32,16 @@ test('adds a torrent without blocking unrelated state', async () => {
   await state.initialize();
   await state.addTorrentFile();
   expect(state.fileAddBusy).toBe(false);
-  expect(state.torrents[0]?.name).toBe('Open Terrain Collection');
-  expect(state.selectedTorrentId).toBe(state.torrents[0]?.id);
+  expect(state.addPreview?.name).toBe('Open Terrain Collection');
+  await state.submitAddPreview({
+    destination: state.settings.downloads.defaultPath,
+    selection: { mode: 'all-except', except: [] },
+    startPaused: false,
+    downloadLimitKbps: null,
+    uploadLimitKbps: null,
+    seedingPolicy: null
+  });
+  expect(state.selectedTorrent?.name).toBe('Open Terrain Collection');
   state.destroy();
 });
 
@@ -45,7 +53,14 @@ test('ignores an older snapshot delivered after a newer one', async () => {
       revision: 5,
       torrents: [],
       aggregate: { downloadSpeedBps: 0, uploadSpeedBps: 0, peersConnected: 0, activeTorrents: 0 },
-      settings: { defaultDownloadPath: 'C:\\Downloads', stopSeedingWhenComplete: true, theme: 'dark' as const }
+      settings: {
+        version: 1,
+        downloads: { defaultPath: 'C:\\Downloads' },
+        bandwidth: { downloadLimitKbps: null, uploadLimitKbps: 100 },
+        queue: { maxActiveDownloads: 3, maxActiveSeeds: 5 },
+        seeding: { mode: 'unlimited' as const, ratioLimit: 2, timeLimitMinutes: 60 },
+        appearance: { theme: 'dark' as const }
+      }
     })),
     subscribe: vi.fn(async (listener) => {
       listeners.add(listener);
@@ -60,11 +75,18 @@ test('ignores an older snapshot delivered after a newer one', async () => {
       revision: 4,
       torrents: [],
       aggregate: { downloadSpeedBps: 99, uploadSpeedBps: 0, peersConnected: 0, activeTorrents: 1 },
-      settings: { defaultDownloadPath: 'D:\\Wrong', stopSeedingWhenComplete: true, theme: 'dark' }
+      settings: {
+        version: 1,
+        downloads: { defaultPath: 'D:\\Wrong' },
+        bandwidth: { downloadLimitKbps: null, uploadLimitKbps: 100 },
+        queue: { maxActiveDownloads: 3, maxActiveSeeds: 5 },
+        seeding: { mode: 'unlimited', ratioLimit: 2, timeLimitMinutes: 60 },
+        appearance: { theme: 'dark' }
+      }
     }
   }));
   expect(state.aggregate.downloadSpeedBps).toBe(0);
-  expect(state.settings.defaultDownloadPath).toBe('C:\\Downloads');
+  expect(state.settings.downloads.defaultPath).toBe('C:\\Downloads');
   state.destroy();
 });
 
@@ -155,7 +177,7 @@ test('formats structured command errors without leaking object syntax', async ()
   await state.addTorrentFile();
   expect(state.toasts.at(-1)).toMatchObject({
     tone: 'error',
-    title: 'Could not add torrent',
+    title: 'Could not inspect torrent',
     message: 'Existing data found: one.bin, two.bin and 1 more'
   });
   state.destroy();

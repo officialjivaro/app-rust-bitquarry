@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 #[cfg(test)]
@@ -15,13 +16,13 @@ use librqbit::api::{Api, TorrentIdOrHash};
 use librqbit::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, ManagedTorrent, Session, SessionOptions,
     SessionPersistenceConfig, TorrentMetaV1Info, TorrentStatsState, dht::PersistentDhtConfig,
-    torrent_from_bytes,
+    limits::LimitsConfig, torrent_from_bytes,
 };
 use tokio::task::JoinSet;
 
 use crate::{
-    CollisionPolicy, DestinationConflict, DownloadFile, DownloadId, DownloadSource,
-    DownloadSourceKind, EngineConfig,
+    AddPreview, CollisionPolicy, DestinationConflict, DownloadFile, DownloadId, DownloadSource,
+    DownloadSourceKind, EngineConfig, TorrentRateLimits,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -79,6 +80,8 @@ pub(crate) struct PreparedAdd {
     pub expected_total_bytes: Option<u64>,
     pub initial_peers: Vec<MagnetPeer>,
     pub collision_policy: CollisionPolicy,
+    pub selected_files: Option<Vec<usize>>,
+    pub rate_limits: TorrentRateLimits,
 }
 
 #[derive(Debug)]
@@ -174,6 +177,29 @@ impl Backend {
                     })?
                     .add(prepared)
             }
+        }
+    }
+
+    pub(crate) async fn inspect(&self, source: DownloadSource) -> Result<AddPreview, String> {
+        match self {
+            Self::Rqbit(backend) => backend.inspect(source).await,
+            #[cfg(test)]
+            Self::Simulated(_) => match source {
+                DownloadSource::TorrentBytes(bytes) => {
+                    preview_from_metainfo(bytes, DownloadSourceKind::TorrentFile)
+                }
+                DownloadSource::Magnet(_) => {
+                    Err("simulated magnet inspection requires real metadata discovery".into())
+                }
+            },
+        }
+    }
+
+    pub(crate) fn set_global_rate_limits(&self, limits: TorrentRateLimits) -> Result<(), String> {
+        match self {
+            Self::Rqbit(backend) => backend.set_global_rate_limits(limits),
+            #[cfg(test)]
+            Self::Simulated(_) => Ok(()),
         }
     }
 
@@ -324,10 +350,11 @@ fn session_options(config: &EngineConfig) -> SessionOptions {
                 folder: Some(config.state_dir.join("session")),
             }),
         listen_port_range: config.listen_port_range.clone(),
-        // BitQuarry v0.2 intentionally has no UPnP surface. librqbit's
+        // BitQuarry v0.3 intentionally has no UPnP surface. librqbit's
         // upstream dependency is patched to a fail-closed stub as defense
         // in depth because upstream does not feature-gate it.
         enable_upnp_port_forwarding: false,
+        ratelimits: limits_config(config.global_rate_limits),
         ..SessionOptions::default()
     }
 }
@@ -421,6 +448,65 @@ impl RqbitBackend {
             .collect()
     }
 
+    async fn inspect(&self, source: DownloadSource) -> Result<AddPreview, String> {
+        match source {
+            DownloadSource::TorrentBytes(bytes) => {
+                preview_from_metainfo(bytes, DownloadSourceKind::TorrentFile)
+            }
+            DownloadSource::Magnet(uri) => {
+                let magnet = bitquarry_protocol::Magnet::parse(&uri)
+                    .map_err(|error| format!("invalid magnet URI: {error}"))?;
+                let magnet_trackers = magnet.trackers.clone();
+                let initial_peers = resolve_initial_peers(&magnet.peers).await;
+                let response = self
+                    .session
+                    .add_torrent(
+                        AddTorrent::from_url(uri),
+                        Some(AddTorrentOptions {
+                            list_only: true,
+                            initial_peers: (!initial_peers.is_empty()).then_some(initial_peers),
+                            ..AddTorrentOptions::default()
+                        }),
+                    )
+                    .await
+                    .map_err(|error| format!("cannot resolve magnet metadata: {error:#}"))?;
+                let listed = match response {
+                    AddTorrentResponse::ListOnly(listed) => listed,
+                    AddTorrentResponse::AlreadyManaged(_, handle) => {
+                        return Err(format!(
+                            "that torrent is already managed as download {}",
+                            handle.info_hash().as_string()
+                        ));
+                    }
+                    AddTorrentResponse::Added(id, _) => {
+                        let _ = self.session.delete(TorrentIdOrHash::Id(id), false).await;
+                        return Err("librqbit unexpectedly started a list-only torrent".into());
+                    }
+                };
+                let bytes = listed.torrent_bytes.to_vec();
+                let mut preview = preview_from_metainfo(bytes, DownloadSourceKind::Magnet)?;
+                preview.trackers =
+                    display_tracker_origins(preview.trackers.iter().chain(magnet_trackers.iter()));
+                if listed.info_hash.as_string() != preview.info_hash {
+                    return Err("resolved magnet metadata has a different info hash".into());
+                }
+                let inspected = inspect_torrent(&preview.metainfo_bytes)?;
+                validate_listed_consistency(&listed.info, &inspected)
+                    .map_err(backend_add_error_message)?;
+                Ok(preview)
+            }
+        }
+    }
+
+    fn set_global_rate_limits(&self, limits: TorrentRateLimits) -> Result<(), String> {
+        let limits = limits_config(limits);
+        self.session
+            .ratelimits
+            .set_download_bps(limits.download_bps);
+        self.session.ratelimits.set_upload_bps(limits.upload_bps);
+        Ok(())
+    }
+
     async fn add(&self, mut prepared: PreparedAdd) -> Result<BackendDownload, BackendAddError> {
         let output_folder = prepared
             .save_path
@@ -491,6 +577,10 @@ impl RqbitBackend {
             ));
         }
         prepared.initial_files = inspected.files;
+        apply_file_selection(
+            &mut prepared.initial_files,
+            prepared.selected_files.as_deref(),
+        )?;
         prepared.expected_total_bytes = Some(inspected.total_bytes);
 
         preflight_destination(
@@ -509,9 +599,11 @@ impl RqbitBackend {
         };
         let options = AddTorrentOptions {
             paused: prepared.start_paused,
+            only_files: prepared.selected_files,
             overwrite: prepared.collision_policy == CollisionPolicy::ReuseAndVerify,
             output_folder: Some(output_folder),
             initial_peers: (!initial_peers.is_empty()).then_some(initial_peers),
+            ratelimits: limits_config(prepared.rate_limits),
             ..AddTorrentOptions::default()
         };
         let response = self
@@ -642,6 +734,88 @@ impl RqbitBackend {
     async fn shutdown(&self) {
         self.session.stop().await;
     }
+}
+
+fn preview_from_metainfo(
+    metainfo_bytes: Vec<u8>,
+    source_kind: DownloadSourceKind,
+) -> Result<AddPreview, String> {
+    let metainfo = Metainfo::from_bytes(&metainfo_bytes)
+        .map_err(|error| format!("BitQuarry metainfo validation failed: {error}"))?;
+    let trackers = display_tracker_origins(metainfo.tracker_tiers.iter().flatten());
+    let inspected = inspect_torrent(&metainfo_bytes)?;
+    Ok(AddPreview {
+        info_hash: inspected.info_hash,
+        name: inspected.name,
+        source_kind,
+        files: inspected.files,
+        total_bytes: inspected.total_bytes,
+        trackers,
+        metainfo_bytes,
+    })
+}
+
+fn display_tracker_origins<'a>(trackers: impl IntoIterator<Item = &'a String>) -> Vec<String> {
+    const MAX_DISPLAY_TRACKERS: usize = 20;
+    let mut seen = HashSet::new();
+    trackers
+        .into_iter()
+        .filter_map(|tracker| {
+            let parsed = url::Url::parse(tracker).ok()?;
+            if !matches!(parsed.scheme(), "http" | "https" | "udp") {
+                return None;
+            }
+            let host = parsed.host_str()?;
+            let origin = match parsed.port() {
+                Some(port) => format!("{}://{host}:{port}", parsed.scheme()),
+                None => format!("{}://{host}", parsed.scheme()),
+            };
+            seen.insert(origin.clone()).then_some(origin)
+        })
+        .take(MAX_DISPLAY_TRACKERS)
+        .collect()
+}
+
+fn apply_file_selection(
+    files: &mut [DownloadFile],
+    selected_files: Option<&[usize]>,
+) -> Result<(), BackendAddError> {
+    let Some(selected_files) = selected_files else {
+        return Ok(());
+    };
+    if selected_files.is_empty() {
+        return Err(BackendAddError::Other(
+            "at least one torrent file must be selected".into(),
+        ));
+    }
+    let selected: HashSet<usize> = selected_files.iter().copied().collect();
+    if selected.len() != selected_files.len() {
+        return Err(BackendAddError::Other(
+            "selected file indices cannot contain duplicates".into(),
+        ));
+    }
+    if selected.iter().any(|index| *index >= files.len()) {
+        return Err(BackendAddError::Other(
+            "selected file index is outside the torrent file list".into(),
+        ));
+    }
+    for file in files {
+        file.selected = selected.contains(&file.index);
+    }
+    Ok(())
+}
+
+fn limits_config(limits: TorrentRateLimits) -> LimitsConfig {
+    LimitsConfig {
+        download_bps: kbps_to_bytes_per_second(limits.download_limit_kbps),
+        upload_bps: kbps_to_bytes_per_second(limits.upload_limit_kbps),
+    }
+}
+
+fn kbps_to_bytes_per_second(rate_kbps: Option<u32>) -> Option<NonZeroU32> {
+    let rate = u64::from(rate_kbps?);
+    let bytes_per_second = rate.saturating_mul(1_000).div_ceil(8);
+    NonZeroU32::new(bytes_per_second.min(u64::from(u32::MAX)) as u32)
 }
 
 fn validate_listed_consistency<BufType: AsRef<[u8]>>(
@@ -1232,6 +1406,57 @@ mod validation_tests {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     use super::*;
+
+    fn selectable_files() -> Vec<DownloadFile> {
+        (0..3)
+            .map(|index| DownloadFile {
+                index,
+                name: format!("file-{index}.bin"),
+                path: format!("file-{index}.bin"),
+                size_bytes: 1,
+                downloaded_bytes: 0,
+                selected: true,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn file_selection_is_validated_and_applied() {
+        let mut files = selectable_files();
+        apply_file_selection(&mut files, Some(&[0, 2])).expect("valid selection");
+        assert_eq!(
+            files.iter().map(|file| file.selected).collect::<Vec<_>>(),
+            vec![true, false, true]
+        );
+
+        for invalid in [&[][..], &[1, 1][..], &[3][..]] {
+            assert!(apply_file_selection(&mut selectable_files(), Some(invalid)).is_err());
+        }
+    }
+
+    #[test]
+    fn decimal_kilobits_are_converted_to_bytes_per_second() {
+        assert_eq!(
+            kbps_to_bytes_per_second(Some(100)).map(NonZeroU32::get),
+            Some(12_500)
+        );
+        assert_eq!(kbps_to_bytes_per_second(None), None);
+    }
+
+    #[test]
+    fn tracker_previews_omit_credentials_paths_and_queries() {
+        let trackers = vec![
+            "https://user:secret@tracker.example/private?token=secret#fragment".to_owned(),
+            "https://tracker.example/duplicate".to_owned(),
+            "udp://tracker.example:6969/announce".to_owned(),
+            "file:///not-a-network-tracker".to_owned(),
+        ];
+
+        assert_eq!(
+            display_tracker_origins(&trackers),
+            ["https://tracker.example", "udp://tracker.example:6969"]
+        );
+    }
 
     #[test]
     fn protocol_validation_rejects_librqbit_parseable_piece_count_mismatch() {

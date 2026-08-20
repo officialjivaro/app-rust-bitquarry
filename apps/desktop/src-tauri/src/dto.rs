@@ -1,11 +1,11 @@
-use std::path::Path;
-
 use bitquarry_engine::{
-    AggregateStats, DownloadFilePage, DownloadSnapshot, DownloadSourceKind, DownloadStatus,
-    EngineSnapshot,
+    AddPreview, AggregateStats, DownloadFile, DownloadFilePage, DownloadSnapshot,
+    DownloadSourceKind, DownloadStatus, EngineSnapshot, SeedingPolicy, TorrentRateLimits,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+use crate::settings::AppSettings;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -13,11 +13,11 @@ pub struct AppSnapshotDto {
     pub revision: u64,
     pub torrents: Vec<TorrentSummaryDto>,
     pub aggregate: AggregateDto,
-    pub settings: SettingsDto,
+    pub settings: AppSettings,
 }
 
 impl AppSnapshotDto {
-    pub fn from_engine(snapshot: EngineSnapshot, settings: SettingsDto) -> Self {
+    pub fn from_engine(snapshot: EngineSnapshot, settings: AppSettings) -> Self {
         Self {
             revision: snapshot.revision,
             torrents: snapshot
@@ -27,24 +27,6 @@ impl AppSnapshotDto {
                 .collect(),
             aggregate: AggregateDto::from(snapshot.aggregate),
             settings,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SettingsDto {
-    pub default_download_path: String,
-    pub stop_seeding_when_complete: bool,
-    pub theme: &'static str,
-}
-
-impl SettingsDto {
-    pub fn new(default_download_path: &Path, stop_seeding_when_complete: bool) -> Self {
-        Self {
-            default_download_path: default_download_path.to_string_lossy().into_owned(),
-            stop_seeding_when_complete,
-            theme: "dark",
         }
     }
 }
@@ -69,6 +51,10 @@ pub struct TorrentSummaryDto {
     pub save_path: String,
     pub info_hash: String,
     pub file_count: usize,
+    pub queue_position: usize,
+    pub rate_limits: TorrentRateLimits,
+    pub seeding_policy: SeedingPolicy,
+    pub uses_default_seeding_policy: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_message: Option<String>,
 }
@@ -98,6 +84,10 @@ impl From<DownloadSnapshot> for TorrentSummaryDto {
             save_path: snapshot.save_path.to_string_lossy().into_owned(),
             info_hash: snapshot.info_hash,
             file_count: snapshot.file_count,
+            queue_position: snapshot.queue_position,
+            rate_limits: snapshot.rate_limits,
+            seeding_policy: snapshot.seeding_policy,
+            uses_default_seeding_policy: snapshot.uses_default_seeding_policy,
             error_message: snapshot.error,
         }
     }
@@ -167,6 +157,115 @@ pub struct TorrentFileDto {
     pub selected: bool,
 }
 
+impl From<DownloadFile> for TorrentFileDto {
+    fn from(file: DownloadFile) -> Self {
+        Self {
+            index: file.index,
+            name: file.name,
+            path: file.path,
+            size_bytes: file.size_bytes,
+            downloaded_bytes: file.downloaded_bytes,
+            selected: file.selected,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddPreviewDto {
+    pub token: String,
+    pub info_hash: String,
+    pub name: String,
+    pub source: &'static str,
+    pub total_bytes: u64,
+    pub file_count: usize,
+    pub trackers: Vec<String>,
+    pub files: Vec<TorrentFileDto>,
+}
+
+impl AddPreviewDto {
+    pub fn from_engine(token: String, preview: AddPreview) -> Self {
+        Self {
+            token,
+            info_hash: preview.info_hash,
+            name: preview.name,
+            source: source_name(preview.source_kind),
+            total_bytes: preview.total_bytes,
+            file_count: preview.files.len(),
+            trackers: preview.trackers,
+            files: preview
+                .files
+                .into_iter()
+                .take(100)
+                .map(TorrentFileDto::from)
+                .collect(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewFilePageDto {
+    pub token: String,
+    pub offset: usize,
+    pub limit: usize,
+    pub total: usize,
+    pub files: Vec<TorrentFileDto>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "mode", rename_all = "kebab-case")]
+pub enum FileSelectionDto {
+    AllExcept { except: Vec<usize> },
+    Only { include: Vec<usize> },
+}
+
+impl FileSelectionDto {
+    pub fn selected_indices(&self, preview: &AddPreview) -> Result<Vec<usize>, &'static str> {
+        let candidates: std::collections::HashSet<usize> = preview
+            .files
+            .iter()
+            .filter(|file| file.selected)
+            .map(|file| file.index)
+            .collect();
+        let selected = match self {
+            Self::AllExcept { except } => {
+                if except.len() > preview.files.len()
+                    || except.iter().any(|index| !candidates.contains(index))
+                {
+                    return Err("file selection contains an invalid excluded index");
+                }
+                let excluded: std::collections::HashSet<usize> = except.iter().copied().collect();
+                if excluded.len() != except.len() {
+                    return Err("file selection contains duplicate excluded indices");
+                }
+                candidates
+                    .into_iter()
+                    .filter(|index| !excluded.contains(index))
+                    .collect()
+            }
+            Self::Only { include } => {
+                if include.len() > preview.files.len()
+                    || include.iter().any(|index| !candidates.contains(index))
+                {
+                    return Err("file selection contains an invalid included index");
+                }
+                let selected: std::collections::HashSet<usize> = include.iter().copied().collect();
+                if selected.len() != include.len() {
+                    return Err("file selection contains duplicate included indices");
+                }
+                selected.into_iter().collect()
+            }
+        };
+        let mut selected: Vec<usize> = selected;
+        selected.sort_unstable();
+        if selected.is_empty() {
+            return Err("at least one torrent file must be selected");
+        }
+        Ok(selected)
+    }
+}
+
 fn source_name(source: DownloadSourceKind) -> &'static str {
     match source {
         DownloadSourceKind::TorrentFile => "torrent-file",
@@ -199,19 +298,21 @@ fn format_timestamp(milliseconds: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
     use std::str::FromStr;
 
     use bitquarry_engine::{
         AggregateStats, DownloadFile, DownloadFilePage, DownloadId, DownloadSnapshot,
-        DownloadSourceKind, DownloadStatus, EngineSnapshot, Eta, PeerStats, TransferProgress,
-        TransferSpeeds,
+        DownloadSourceKind, DownloadStatus, EngineSnapshot, Eta, PeerStats, SeedingPolicy,
+        TorrentRateLimits, TransferProgress, TransferSpeeds,
     };
     use serde_json::json;
 
+    use crate::settings::AppSettings;
+
     use super::{
-        AggregateDto, AppSnapshotDto, SettingsDto, TorrentFilePageDto, TorrentSummaryDto,
-        format_timestamp, source_name, status_name,
+        AggregateDto, AppSnapshotDto, TorrentFilePageDto, TorrentSummaryDto, format_timestamp,
+        source_name, status_name,
     };
 
     const DOWNLOAD_ID: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -242,6 +343,10 @@ mod tests {
             info_hash: DOWNLOAD_ID.to_owned(),
             save_path: PathBuf::from(r"C:\Downloads\Public test data"),
             file_count: 2,
+            queue_position: 0,
+            rate_limits: TorrentRateLimits::default(),
+            seeding_policy: SeedingPolicy::Unlimited,
+            uses_default_seeding_policy: true,
             added_at_ms: 1_000,
             updated_at_ms: 2_000,
             completed_at_ms: None,
@@ -250,11 +355,14 @@ mod tests {
     }
 
     #[test]
-    fn settings_use_the_portable_path_and_safe_defaults() {
-        let settings = SettingsDto::new(Path::new(r"C:\Portable\Downloads"), true);
-        assert_eq!(settings.default_download_path, r"C:\Portable\Downloads");
-        assert!(settings.stop_seeding_when_complete);
-        assert_eq!(settings.theme, "dark");
+    fn settings_use_the_per_user_path_and_safe_defaults() {
+        let settings =
+            AppSettings::defaults(PathBuf::from(r"C:\Users\Casey\Jivaro\BitQuarry\downloads"));
+        assert_eq!(
+            settings.downloads.default_path,
+            PathBuf::from(r"C:\Users\Casey\Jivaro\BitQuarry\downloads")
+        );
+        assert_eq!(settings.bandwidth.upload_limit_kbps, Some(100));
     }
 
     #[test]
@@ -354,7 +462,7 @@ mod tests {
 
     #[test]
     fn app_snapshot_maps_revision_downloads_and_settings() {
-        let settings = SettingsDto::new(Path::new(r"C:\Downloads"), true);
+        let settings = AppSettings::defaults(PathBuf::from(r"C:\Downloads"));
         let snapshot = AppSnapshotDto::from_engine(
             EngineSnapshot {
                 revision: 9,
@@ -369,6 +477,6 @@ mod tests {
         assert_eq!(snapshot.revision, 9);
         assert_eq!(snapshot.torrents.len(), 1);
         assert_eq!(snapshot.aggregate.active_torrents, 1);
-        assert!(snapshot.settings.stop_seeding_when_complete);
+        assert_eq!(snapshot.settings.bandwidth.upload_limit_kbps, Some(100));
     }
 }

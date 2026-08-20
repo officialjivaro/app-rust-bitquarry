@@ -19,6 +19,10 @@ export function torrentFixture(overrides: Partial<TorrentSummary> = {}): Torrent
     savePath: 'C:\\Downloads',
     infoHash: '0123456789abcdef0123456789abcdef01234567',
     fileCount: 1,
+    queuePosition: 0,
+    rateLimits: { downloadLimitKbps: null, uploadLimitKbps: null },
+    seedingPolicy: { mode: 'unlimited' },
+    usesDefaultSeedingPolicy: true,
     ...overrides
   };
 }
