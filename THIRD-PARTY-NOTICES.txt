@@ -5,9 +5,9 @@ Rust dependencies
 -----------------
 adler2 2.0.1 | 0BSD OR MIT OR Apache-2.0 | https://github.com/oyvindln/adler2
 aho-corasick 1.1.5 | Unlicense OR MIT | https://github.com/BurntSushi/aho-corasick
-allocator-api2 0.2.21 | MIT OR Apache-2.0 | https://github.com/zakarumych/allocator-api2
 alloc-no-stdlib 2.0.4 | BSD-3-Clause | https://github.com/dropbox/rust-alloc-no-stdlib
 alloc-stdlib 0.2.4 | BSD-3-Clause | https://github.com/dropbox/rust-alloc-no-stdlib
+allocator-api2 0.2.21 | MIT OR Apache-2.0 | https://github.com/zakarumych/allocator-api2
 anyhow 1.0.104 | MIT OR Apache-2.0 | https://github.com/dtolnay/anyhow
 arc-swap 1.9.2 | MIT OR Apache-2.0 | https://github.com/vorner/arc-swap
 assert_cfg 0.1.0 | Zlib | https://github.com/rodrimati1992/assert_cfg/
@@ -16,18 +16,18 @@ async-stream 0.3.6 | MIT | https://github.com/tokio-rs/async-stream
 async-stream-impl 0.3.6 | MIT | https://github.com/tokio-rs/async-stream
 async-trait 0.1.92 | MIT OR Apache-2.0 | https://github.com/dtolnay/async-trait
 atomic-waker 1.1.2 | Apache-2.0 OR MIT | https://github.com/smol-rs/atomic-waker
-autocfg 1.5.1 | Apache-2.0 OR MIT | https://github.com/cuviper/autocfg
 auto-launch 0.5.0 | MIT | https://github.com/zzzgydi/auto-launch.git
+autocfg 1.5.1 | Apache-2.0 OR MIT | https://github.com/cuviper/autocfg
 backoff 0.4.0 | MIT/Apache-2.0 | https://github.com/ihrwein/backoff
 base64 0.22.1 | MIT OR Apache-2.0 | https://github.com/marshallpierce/rust-base64
 bincode 1.3.3 | MIT | https://github.com/servo/bincode
 bincode 2.0.1 | MIT | https://github.com/bincode-org/bincode
 bincode_derive 2.0.1 | MIT | https://github.com/bincode-org/bincode
+bit-set 0.8.0 | Apache-2.0 OR MIT | https://github.com/contain-rs/bit-set
+bit-vec 0.8.0 | Apache-2.0 OR MIT | https://github.com/contain-rs/bit-vec
 bitflags 1.3.2 | MIT/Apache-2.0 | https://github.com/bitflags/bitflags
 bitflags 2.13.1 | MIT OR Apache-2.0 | https://github.com/bitflags/bitflags
-bit-set 0.8.0 | Apache-2.0 OR MIT | https://github.com/contain-rs/bit-set
 bitvec 1.1.1 | MIT | https://github.com/bitvecto-rs/bitvec
-bit-vec 0.8.0 | Apache-2.0 OR MIT | https://github.com/contain-rs/bit-vec
 block-buffer 0.10.4 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils
 brotli 8.0.4 | BSD-3-Clause AND MIT | https://github.com/dropbox/rust-brotli
 brotli-decompressor 5.0.3 | BSD-3-Clause/MIT | https://github.com/dropbox/rust-brotli-decompressor
@@ -35,9 +35,9 @@ bs58 0.5.1 | MIT/Apache-2.0 | https://github.com/Nullus157/bs58-rs
 byteorder 1.5.0 | Unlicense OR MIT | https://github.com/BurntSushi/byteorder
 bytes 1.12.1 | MIT | https://github.com/tokio-rs/bytes
 camino 1.2.5 | MIT OR Apache-2.0 | https://github.com/camino-rs/camino
+cargo-platform 0.1.9 | MIT OR Apache-2.0 | https://github.com/rust-lang/cargo
 cargo_metadata 0.19.2 | MIT | https://github.com/oli-obk/cargo_metadata
 cargo_toml 0.22.3 | Apache-2.0 OR MIT | https://gitlab.com/lib.rs/cargo_toml
-cargo-platform 0.1.9 | MIT OR Apache-2.0 | https://github.com/rust-lang/cargo
 cc 1.4.2 | MIT OR Apache-2.0 | https://github.com/rust-lang/cc-rs
 cfb 0.7.3 | MIT | https://github.com/mdsteele/rust-cfb
 cfg-if 1.0.4 | MIT OR Apache-2.0 | https://github.com/rust-lang/cfg-if
@@ -119,9 +119,9 @@ hex 0.3.2 | MIT OR Apache-2.0 | https://github.com/KokaKiwi/rust-hex
 hex 0.4.3 | MIT OR Apache-2.0 | https://github.com/KokaKiwi/rust-hex
 html5ever 0.38.0 | MIT OR Apache-2.0 | https://github.com/servo/html5ever
 http 1.5.0 | MIT OR Apache-2.0 | https://github.com/hyperium/http
-httparse 1.10.1 | MIT OR Apache-2.0 | https://github.com/seanmonstar/httparse
 http-body 1.1.0 | MIT | https://github.com/hyperium/http-body
 http-body-util 0.1.4 | MIT | https://github.com/hyperium/http-body
+httparse 1.10.1 | MIT OR Apache-2.0 | https://github.com/seanmonstar/httparse
 hyper 1.11.0 | MIT | https://github.com/hyperium/hyper
 hyper-rustls 0.27.9 | Apache-2.0 OR ISC OR MIT | https://github.com/rustls/hyper-rustls
 hyper-tls 0.6.0 | MIT/Apache-2.0 | https://github.com/hyperium/hyper-tls
@@ -231,8 +231,8 @@ reqwest 0.13.4 | MIT OR Apache-2.0 | https://github.com/seanmonstar/reqwest
 rfd 0.16.0 | MIT | https://github.com/PolyMeilex/rfd
 ring 0.17.14 | Apache-2.0 AND ISC | https://github.com/briansmith/ring
 rlimit 0.10.2 | MIT | https://github.com/Nugine/rlimit/
-rustc_version 0.4.1 | MIT OR Apache-2.0 | https://github.com/djc/rustc-version-rs
 rustc-hash 2.1.3 | Apache-2.0 OR MIT | https://github.com/rust-lang/rustc-hash
+rustc_version 0.4.1 | MIT OR Apache-2.0 | https://github.com/djc/rustc-version-rs
 rustls 0.23.43 | Apache-2.0 OR ISC OR MIT | https://github.com/rustls/rustls
 rustls-pki-types 1.15.1 | MIT OR Apache-2.0 | https://github.com/rustls/pki-types
 rustls-platform-verifier 0.7.0 | MIT OR Apache-2.0 | https://github.com/rustls/rustls-platform-verifier
@@ -249,6 +249,7 @@ scopeguard 1.2.0 | MIT OR Apache-2.0 | https://github.com/bluss/scopeguard
 selectors 0.36.1 | MPL-2.0 | https://github.com/servo/stylo
 semver 1.0.28 | MIT OR Apache-2.0 | https://github.com/dtolnay/semver
 serde 1.0.229 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde
+serde-untagged 0.1.9 | MIT OR Apache-2.0 | https://github.com/dtolnay/serde-untagged
 serde_core 1.0.229 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde
 serde_derive 1.0.229 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde
 serde_derive_internals 0.29.1 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde
@@ -258,7 +259,6 @@ serde_spanned 1.1.1 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml
 serde_urlencoded 0.7.1 | MIT/Apache-2.0 | https://github.com/nox/serde_urlencoded
 serde_with 3.22.0 | MIT OR Apache-2.0 | https://github.com/jonasbb/serde_with/
 serde_with_macros 3.22.0 | MIT OR Apache-2.0 | https://github.com/jonasbb/serde_with/
-serde-untagged 0.1.9 | MIT OR Apache-2.0 | https://github.com/dtolnay/serde-untagged
 serialize-to-javascript 0.1.2 | MIT OR Apache-2.0 | https://github.com/chippers/serialize-to-javascript
 serialize-to-javascript-impl 0.1.2 | MIT OR Apache-2.0 | https://github.com/chippers/serialize-to-javascript
 servo_arc 0.4.3 | MIT OR Apache-2.0 | https://github.com/servo/stylo
@@ -343,14 +343,14 @@ try-lock 0.2.5 | MIT | https://github.com/seanmonstar/try-lock
 typeid 1.0.3 | MIT OR Apache-2.0 | https://github.com/dtolnay/typeid
 typenum 1.20.1 | MIT OR Apache-2.0 | https://github.com/paholg/typenum
 typewit 1.15.2 | Zlib | https://github.com/rodrimati1992/typewit/
-unicase 2.9.0 | MIT OR Apache-2.0 | https://github.com/seanmonstar/unicase
 unic-char-property 0.9.0 | MIT/Apache-2.0 | https://github.com/open-i18n/rust-unic/
 unic-char-range 0.9.0 | MIT/Apache-2.0 | https://github.com/open-i18n/rust-unic/
 unic-common 0.9.0 | MIT/Apache-2.0 | https://github.com/open-i18n/rust-unic/
-unicode-ident 1.0.24 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://github.com/dtolnay/unicode-ident
-unicode-segmentation 1.13.3 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-segmentation
 unic-ucd-ident 0.9.0 | MIT/Apache-2.0 | https://github.com/open-i18n/rust-unic/
 unic-ucd-version 0.9.0 | MIT/Apache-2.0 | https://github.com/open-i18n/rust-unic/
+unicase 2.9.0 | MIT OR Apache-2.0 | https://github.com/seanmonstar/unicase
+unicode-ident 1.0.24 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://github.com/dtolnay/unicode-ident
+unicode-segmentation 1.13.3 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-segmentation
 untrusted 0.9.0 | ISC | https://github.com/briansmith/untrusted
 unty 0.0.4 | MIT OR Apache-2.0 | https://github.com/bincode-org/unty
 url 2.5.8 | MIT OR Apache-2.0 | https://github.com/servo/rust-url
@@ -364,16 +364,15 @@ vswhom 0.1.0 | MIT | https://github.com/nabijaczleweli/vswhom.rs
 vswhom-sys 0.1.3 | MIT | https://github.com/nabijaczleweli/vswhom-sys.rs
 walkdir 2.5.0 | Unlicense/MIT | https://github.com/BurntSushi/walkdir
 want 0.3.1 | MIT | https://github.com/seanmonstar/want
-web_atoms 0.2.6 | MIT OR Apache-2.0 | https://github.com/servo/html5ever
 web-time 1.1.0 | MIT OR Apache-2.0 | https://github.com/daxpedda/web-time
+web_atoms 0.2.6 | MIT OR Apache-2.0 | https://github.com/servo/html5ever
 webview2-com 0.38.2 | MIT | https://github.com/wravery/webview2-rs
 webview2-com-macros 0.8.1 | MIT | https://github.com/wravery/webview2-rs
 webview2-com-sys 0.38.2 | MIT | https://github.com/wravery/webview2-rs
 winapi 0.3.9 | MIT/Apache-2.0 | https://github.com/retep998/winapi-rs
 winapi-util 0.1.11 | Unlicense OR MIT | https://github.com/BurntSushi/winapi-util
+window-vibrancy 0.6.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri-plugin-vibrancy
 windows 0.61.3 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs
-windows_x86_64_msvc 0.52.6 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs
-windows_x86_64_msvc 0.53.1 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs
 windows-collections 0.2.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs
 windows-core 0.61.2 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs
 windows-future 0.2.1 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs
@@ -392,7 +391,8 @@ windows-targets 0.52.6 | MIT OR Apache-2.0 | https://github.com/microsoft/window
 windows-targets 0.53.5 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs
 windows-threading 0.1.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs
 windows-version 0.1.7 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs
-window-vibrancy 0.6.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri-plugin-vibrancy
+windows_x86_64_msvc 0.52.6 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs
+windows_x86_64_msvc 0.53.1 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs
 winnow 0.7.15 | MIT | https://github.com/winnow-rs/winnow
 winnow 1.0.4 | MIT | https://github.com/winnow-rs/winnow
 winreg 0.10.1 | MIT | https://github.com/gentoo90/winreg-rs
@@ -477,9 +477,9 @@ chai 6.2.2 | MIT | https://github.com/chaijs/chai
 chokidar 4.0.3 | MIT | git+https://github.com/paulmillr/chokidar.git
 clsx 2.1.1 | MIT | lukeed/clsx
 convert-source-map 2.0.0 | MIT | git://github.com/thlorenz/convert-source-map.git
+css-tree 3.2.1 | MIT | csstree/csstree
 css.escape 1.5.1 | MIT | https://github.com/mathiasbynens/CSS.escape.git
 cssstyle 6.2.0 | MIT | git+https://github.com/jsdom/cssstyle.git
-css-tree 3.2.1 | MIT | csstree/csstree
 data-urls 7.0.0 | MIT | git+https://github.com/jsdom/data-urls.git
 debug 4.4.3 | MIT | git://github.com/debug-js/debug.git
 decimal.js 10.6.0 | MIT | https://github.com/MikeMcl/decimal.js.git
@@ -490,8 +490,8 @@ devalue 5.9.0 | MIT | sveltejs/devalue
 dom-accessibility-api 0.5.16 | MIT | https://github.com/eps1lon/dom-accessibility-api.git
 dom-accessibility-api 0.6.3 | MIT | https://github.com/eps1lon/dom-accessibility-api.git
 entities 8.0.0 | BSD-2-Clause | https://github.com/fb55/entities.git
-esm-env 1.2.2 | MIT | https://github.com/benmccann/esm-env.git
 es-module-lexer 2.3.1 | MIT | git+https://github.com/guybedford/es-module-lexer.git
+esm-env 1.2.2 | MIT | https://github.com/benmccann/esm-env.git
 esrap 2.3.2 | MIT | git+https://github.com/sveltejs/esrap.git
 estree-walker 3.0.3 | MIT | https://github.com/Rich-Harris/estree-walker
 expect-type 1.4.0 | Apache-2.0 | https://github.com/mmkal/expect-type.git
@@ -502,8 +502,8 @@ https-proxy-agent 7.0.6 | MIT | https://github.com/TooTallNate/proxy-agents.git
 indent-string 4.0.0 | MIT | sindresorhus/indent-string
 is-potential-custom-element-name 1.0.1 | MIT | https://github.com/mathiasbynens/is-potential-custom-element-name.git
 is-reference 3.0.3 | MIT | git+https://github.com/Rich-Harris/is-reference.git
-jsdom 28.1.0 | MIT | git+https://github.com/jsdom/jsdom.git
 js-tokens 4.0.0 | MIT | lydell/js-tokens
+jsdom 28.1.0 | MIT | git+https://github.com/jsdom/jsdom.git
 lightningcss 1.33.0 | MPL-2.0 | https://github.com/parcel-bundler/lightningcss.git
 lightningcss-win32-x64-msvc 1.33.0 | MPL-2.0 | https://github.com/parcel-bundler/lightningcss.git
 locate-character 3.0.0 | MIT | git+https://gitlab.com/Rich-Harris/locate-character.git
@@ -558,8 +558,8 @@ webidl-conversions 8.0.1 | BSD-2-Clause | git+https://github.com/jsdom/webidl-co
 whatwg-mimetype 5.0.0 | MIT | jsdom/whatwg-mimetype
 whatwg-url 16.0.1 | MIT | git+https://github.com/jsdom/whatwg-url.git
 why-is-node-running 2.3.0 | MIT | https://github.com/mafintosh/why-is-node-running.git
-xmlchars 2.2.0 | MIT | https://github.com/lddubeau/xmlchars.git
 xml-name-validator 5.0.0 | Apache-2.0 | jsdom/xml-name-validator
+xmlchars 2.2.0 | MIT | https://github.com/lddubeau/xmlchars.git
 zimmerframe 1.1.4 | MIT | https://github.com/sveltejs/zimmerframe
 
 The complete license texts remain available from each source package.

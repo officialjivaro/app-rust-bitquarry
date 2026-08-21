@@ -46,13 +46,18 @@ finally {
 }
 
 $cargoPackages = ($cargoJson | ConvertFrom-Json).packages |
-    Where-Object { $_.source } |
-    Sort-Object name, version -Unique
+    Where-Object { $_.source }
 
+$rustLineSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 foreach ($package in $cargoPackages) {
     $license = if ($package.license) { $package.license } else { "See package source" }
     $source = if ($package.repository) { $package.repository } else { $package.source }
-    $lines.Add("$($package.name) $($package.version) | $license | $source")
+    [void]$rustLineSet.Add("$($package.name) $($package.version) | $license | $source")
+}
+$rustLines = [string[]]$rustLineSet
+[System.Array]::Sort($rustLines, [System.StringComparer]::Ordinal)
+foreach ($line in $rustLines) {
+    $lines.Add($line)
 }
 
 $lines.Add("")
@@ -81,13 +86,13 @@ $javascriptPackages = Get-ChildItem -LiteralPath $nodeModules -Recurse -File -Fi
         $_ -and
         (Get-OptionalPropertyValue -InputObject $_ -Name "name") -and
         (Get-OptionalPropertyValue -InputObject $_ -Name "version")
-    } |
-    Sort-Object name, version -Unique
+    }
 
 if (-not $javascriptPackages) {
     throw "no frontend package manifests were found under $nodeModules"
 }
 
+$javascriptLineSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 foreach ($package in $javascriptPackages) {
     $licenseValue = Get-OptionalPropertyValue -InputObject $package -Name "license"
     $licensesValue = Get-OptionalPropertyValue -InputObject $package -Name "licenses"
@@ -123,7 +128,12 @@ foreach ($package in $javascriptPackages) {
     else {
         "npm registry"
     }
-    $lines.Add("$($package.name) $($package.version) | $license | $source")
+    [void]$javascriptLineSet.Add("$($package.name) $($package.version) | $license | $source")
+}
+$javascriptLines = [string[]]$javascriptLineSet
+[System.Array]::Sort($javascriptLines, [System.StringComparer]::Ordinal)
+foreach ($line in $javascriptLines) {
+    $lines.Add($line)
 }
 
 $lines.Add("")
@@ -132,7 +142,7 @@ $lines.Add("BitQuarry itself is licensed under MIT OR Apache-2.0; see LICENSE-MI
 
 $parent = Split-Path -Parent $OutputPath
 New-Item -ItemType Directory -Path $parent -Force | Out-Null
-$content = ($lines -join [System.Environment]::NewLine) + [System.Environment]::NewLine
+$content = ($lines -join "`n") + "`n"
 [System.IO.File]::WriteAllText(
     [System.IO.Path]::GetFullPath($OutputPath),
     $content,
