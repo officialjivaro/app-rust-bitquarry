@@ -1,0 +1,31 @@
+{
+  "bundle": {
+    "active": true,
+    "createUpdaterArtifacts": true,
+    "targets": ["nsis"],
+    "publisher": "Jivaro LLC",
+    "homepage": "https://jtorrent.net/bitquarry/",
+    "copyright": "Copyright © Jivaro LLC",
+    "category": "Utility",
+    "shortDescription": "A lightweight BitTorrent client for Windows.",
+    "longDescription": "BitQuarry is a lightweight Windows BitTorrent client with torrent files, magnet links, selective downloads, queue controls, and configurable seeding.",
+    "resources": {
+      "../../../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt",
+      "../../../LICENSE-MIT": "LICENSE-MIT",
+      "../../../LICENSE-APACHE": "LICENSE-APACHE"
+    },
+    "windows": {
+      "allowDowngrades": false,
+      "webviewInstallMode": {
+        "type": "skip"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "installerHooks": "installer-hooks.nsh",
+        "compression": "lzma"
+      }
+    }
+  }
+}

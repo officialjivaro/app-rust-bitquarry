@@ -12,6 +12,7 @@ pub struct AppPaths {
     pub settings_file: PathBuf,
     pub downloads_dir: PathBuf,
     pub state_dir: PathBuf,
+    pub update_state_file: PathBuf,
     pub engine_state_dir: PathBuf,
     pub metainfo_dir: PathBuf,
     pub logs_dir: PathBuf,
@@ -39,6 +40,7 @@ impl AppPaths {
         let settings_file = config_dir.join("settings.json");
         let downloads_dir = data_dir.join("downloads");
         let state_dir = data_dir.join("state");
+        let update_state_file = state_dir.join("update-state.json");
         let engine_state_dir = state_dir.join("engine");
         let metainfo_dir = data_dir.join("metainfo");
         let logs_dir = data_dir.join("logs");
@@ -51,6 +53,7 @@ impl AppPaths {
             settings_file,
             downloads_dir,
             state_dir,
+            update_state_file,
             engine_state_dir,
             metainfo_dir,
             logs_dir,
@@ -114,6 +117,10 @@ mod tests {
         );
         assert_eq!(paths.settings_file, paths.config_dir.join("settings.json"));
         assert_eq!(paths.engine_state_dir, paths.state_dir.join("engine"));
+        assert_eq!(
+            paths.update_state_file,
+            paths.state_dir.join("update-state.json")
+        );
         assert_eq!(paths.metainfo_dir, paths.data_dir.join("metainfo"));
         assert_eq!(paths.webview_dir, paths.cache_dir.join("webview"));
         assert!(!paths.metainfo_dir.starts_with(&paths.cache_dir));

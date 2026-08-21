@@ -45,6 +45,48 @@ test('adds a torrent without blocking unrelated state', async () => {
   state.destroy();
 });
 
+test('presents activated torrents sequentially without replacing the current preview', async () => {
+  const bridge: BitQuarryBridge = {
+    ...createMockBridge(),
+    desktopReady: vi.fn(async () => 2),
+    takeActivationPreview: vi
+      .fn()
+      .mockResolvedValueOnce({
+        preview: {
+          token: 'activation-1',
+          infoHash: '0123456789abcdef0123456789abcdef01234567',
+          name: 'First activation',
+          source: 'torrent-file',
+          totalBytes: 100,
+          fileCount: 1,
+          trackers: [],
+          files: [{ index: 0, name: 'first.bin', path: 'first.bin', sizeBytes: 100, downloadedBytes: 0, selected: true }]
+        },
+        pending: 1
+      })
+      .mockResolvedValueOnce({
+        preview: {
+          token: 'activation-2',
+          infoHash: '89abcdef0123456789abcdef0123456789abcdef',
+          name: 'Second activation',
+          source: 'torrent-file',
+          totalBytes: 200,
+          fileCount: 1,
+          trackers: [],
+          files: [{ index: 0, name: 'second.bin', path: 'second.bin', sizeBytes: 200, downloadedBytes: 0, selected: true }]
+        },
+        pending: 0
+      })
+  };
+  const state = new AppState(bridge);
+  await state.initialize();
+  await vi.waitFor(() => expect(state.addPreview?.name).toBe('First activation'));
+  state.closeAddPreview();
+  await vi.waitFor(() => expect(state.addPreview?.name).toBe('Second activation'));
+  expect(bridge.takeActivationPreview).toHaveBeenCalledTimes(2);
+  state.destroy();
+});
+
 test('ignores an older snapshot delivered after a newer one', async () => {
   const listeners = new Set<(event: EngineEvent) => void>();
   const bridge: BitQuarryBridge = {
@@ -53,13 +95,17 @@ test('ignores an older snapshot delivered after a newer one', async () => {
       revision: 5,
       torrents: [],
       aggregate: { downloadSpeedBps: 0, uploadSpeedBps: 0, peersConnected: 0, activeTorrents: 0 },
+      distribution: 'portable' as const,
       settings: {
-        version: 1,
+        version: 2,
         downloads: { defaultPath: 'C:\\Downloads' },
         bandwidth: { downloadLimitKbps: null, uploadLimitKbps: 100 },
         queue: { maxActiveDownloads: 3, maxActiveSeeds: 5 },
         seeding: { mode: 'unlimited' as const, ratioLimit: 2, timeLimitMinutes: 60 },
-        appearance: { theme: 'dark' as const }
+        appearance: { theme: 'dark' as const },
+        desktop: { closeBehavior: 'tray' as const, startWithWindows: false, startMinimized: true },
+        notifications: { enabled: true, hideTorrentNames: false },
+        updates: { automaticChecks: true }
       }
     })),
     subscribe: vi.fn(async (listener) => {
@@ -75,13 +121,17 @@ test('ignores an older snapshot delivered after a newer one', async () => {
       revision: 4,
       torrents: [],
       aggregate: { downloadSpeedBps: 99, uploadSpeedBps: 0, peersConnected: 0, activeTorrents: 1 },
+      distribution: 'portable',
       settings: {
-        version: 1,
+        version: 2,
         downloads: { defaultPath: 'D:\\Wrong' },
         bandwidth: { downloadLimitKbps: null, uploadLimitKbps: 100 },
         queue: { maxActiveDownloads: 3, maxActiveSeeds: 5 },
         seeding: { mode: 'unlimited', ratioLimit: 2, timeLimitMinutes: 60 },
-        appearance: { theme: 'dark' }
+        appearance: { theme: 'dark' },
+        desktop: { closeBehavior: 'tray', startWithWindows: false, startMinimized: true },
+        notifications: { enabled: true, hideTorrentNames: false },
+        updates: { automaticChecks: true }
       }
     }
   }));
@@ -180,5 +230,33 @@ test('formats structured command errors without leaking object syntax', async ()
     title: 'Could not inspect torrent',
     message: 'Existing data found: one.bin, two.bin and 1 more'
   });
+  state.destroy();
+});
+
+test('requires separate download and install actions for an installed update', async () => {
+  const base = createMockBridge();
+  const checkForUpdates = vi.fn(async () => ({
+    status: 'available' as const,
+    currentVersion: '0.4.0',
+    version: '0.4.0',
+    notes: 'Fixture release notes',
+    action: 'install' as const
+  }));
+  const downloadUpdate = vi.fn(base.downloadUpdate);
+  const applyUpdate = vi.fn(base.applyUpdate);
+  const state = new AppState({ ...base, checkForUpdates, downloadUpdate, applyUpdate });
+
+  await state.checkForUpdates();
+  expect(state.updateInfo?.version).toBe('0.4.0');
+  expect(state.updateDownloaded).toBe(false);
+  expect(applyUpdate).not.toHaveBeenCalled();
+
+  await state.downloadUpdate();
+  expect(downloadUpdate).toHaveBeenCalledWith('0.4.0');
+  expect(state.updateDownloaded).toBe(true);
+  expect(applyUpdate).not.toHaveBeenCalled();
+
+  await state.applyUpdate();
+  expect(applyUpdate).toHaveBeenCalledWith('0.4.0');
   state.destroy();
 });

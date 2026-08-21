@@ -2,7 +2,7 @@
 
 The first implementation targets BitTorrent v1.
 
-| Capability | v0.3 support |
+| Capability | v0.4 support |
 | --- | --- |
 | `.torrent` metainfo | BitTorrent v1, single and multi-file |
 | Magnet links | `btih` hexadecimal/Base32, trackers, display name, and `x.pe` explicit peers |

@@ -55,6 +55,25 @@ export interface AggregateStats {
 
 export type Theme = 'dark' | 'light';
 export type SeedingMode = 'disabled' | 'unlimited' | 'ratio' | 'time';
+export type CloseBehavior = 'tray' | 'quit';
+export type DistributionKind = 'portable' | 'installed';
+export type ExternalAction = 'jtorrent' | 'downloads' | 'donate' | 'proxies' | 'vpn';
+export type UpdateCheckStatus = 'available' | 'up-to-date' | 'busy' | 'throttled';
+export type UpdateAction = 'install' | 'open-downloads';
+
+export interface UpdateCheckResult {
+  status: UpdateCheckStatus;
+  currentVersion: string;
+  version?: string;
+  notes?: string;
+  publishedAt?: string;
+  action?: UpdateAction;
+}
+
+export interface DownloadedUpdateResult {
+  version: string;
+  bytes: number;
+}
 
 export interface AppSettings {
   version: number;
@@ -70,6 +89,16 @@ export interface AppSettings {
     timeLimitMinutes: number;
   };
   appearance: { theme: Theme };
+  desktop: {
+    closeBehavior: CloseBehavior;
+    startWithWindows: boolean;
+    startMinimized: boolean;
+  };
+  notifications: {
+    enabled: boolean;
+    hideTorrentNames: boolean;
+  };
+  updates: { automaticChecks: boolean };
 }
 
 export interface AppSnapshot {
@@ -77,6 +106,7 @@ export interface AppSnapshot {
   torrents: TorrentSummary[];
   aggregate: AggregateStats;
   settings: AppSettings;
+  distribution: DistributionKind;
 }
 
 export interface TorrentFile {
@@ -106,6 +136,24 @@ export interface AddPreview {
   trackers: string[];
   files: TorrentFile[];
 }
+
+export interface ActivationPreview {
+  preview: AddPreview | null;
+  pending: number;
+}
+
+export type DesktopEvent =
+  | {
+      type: 'activation-queued';
+      data: { pending: number; accepted: number; rejected: number };
+    }
+  | {
+      type: 'drag-state';
+      data: { active: boolean; itemCount: number };
+    }
+  | { type: 'open-add-torrent' }
+  | { type: 'open-settings' }
+  | { type: 'update-available'; data: UpdateCheckResult };
 
 export interface PreviewFilePage {
   token: string;

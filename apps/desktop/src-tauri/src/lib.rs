@@ -1,29 +1,50 @@
+mod activation;
+mod autostart;
 mod commands;
+mod distribution;
 mod dto;
 mod error;
 mod events;
+mod external_links;
 mod instance;
+mod lifecycle;
 mod logging;
 mod metainfo;
+mod notifications;
 mod paths;
 mod privacy;
 mod settings;
 mod startup;
 mod state;
+mod tray;
+mod updates;
 
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(
-            |app, _arguments, _cwd| {
-                instance::focus_main_window(app);
-            },
-        ))
+        .plugin(tauri_plugin_single_instance::init(|app, arguments, cwd| {
+            instance::handle_second_instance(app, arguments, cwd);
+        }))
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .arg("--autostart")
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             commands::get_app_snapshot,
+            commands::desktop_ready,
+            commands::take_activation_preview,
             commands::update_settings,
             commands::add_torrent_file,
             commands::add_magnet,
@@ -39,19 +60,67 @@ pub fn run() {
             commands::move_torrent,
             commands::get_torrent_files,
             commands::shutdown,
+            commands::open_external_action,
+            commands::check_for_updates,
+            commands::download_update,
+            commands::apply_update,
         ])
         .setup(startup::setup)
         .on_window_event(|window, event| {
             if window.label() != "main" {
                 return;
             }
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                state::DesktopState::request_app_shutdown(window.app_handle().clone());
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    let state = window.state::<state::DesktopState>();
+                    match state.transition_lifecycle(lifecycle::LifecycleEvent::CloseRequested) {
+                        Some(lifecycle::LifecycleAction::HideWindow) => {
+                            let _ = window.hide();
+                            if let Some(message) = state.close_to_tray_notification() {
+                                notifications::show(window.app_handle(), message);
+                            }
+                        }
+                        Some(lifecycle::LifecycleAction::BeginShutdown) => {
+                            state::DesktopState::begin_app_shutdown(window.app_handle().clone());
+                        }
+                        _ => {}
+                    }
+                }
+                tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Enter { paths, .. }) => {
+                    events::emit_drag_state(window.app_handle(), true, paths.len());
+                }
+                tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                    events::emit_drag_state(window.app_handle(), false, 0);
+                    let state = window.state::<state::DesktopState>();
+                    let summary = state.enqueue_activation_paths(paths.clone());
+                    events::emit_activation_summary(window.app_handle(), summary);
+                }
+                tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Leave) => {
+                    events::emit_drag_state(window.app_handle(), false, 0);
+                }
+                _ => {}
             }
         });
 
-    if let Err(error) = builder.run(tauri::generate_context!()) {
-        startup::show_startup_error(&error);
-    }
+    let application = match builder.build(tauri::generate_context!()) {
+        Ok(application) => application,
+        Err(error) => {
+            startup::show_startup_error(&error);
+            return;
+        }
+    };
+    application.run(|app, event| {
+        if let tauri::RunEvent::ExitRequested { api, .. } = event
+            && let Some(state) = app.try_state::<state::DesktopState>()
+            && !state.shutdown_has_started()
+        {
+            api.prevent_exit();
+            if state.transition_lifecycle(lifecycle::LifecycleEvent::OsExitRequested)
+                == Some(lifecycle::LifecycleAction::BeginShutdown)
+            {
+                state::DesktopState::begin_app_shutdown(app.clone());
+            }
+        }
+    });
 }

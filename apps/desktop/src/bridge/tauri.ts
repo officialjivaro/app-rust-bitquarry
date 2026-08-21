@@ -4,19 +4,25 @@ import { open } from '@tauri-apps/plugin-dialog';
 
 import type {
   AddPreview,
+  ActivationPreview,
   AddPreviewInput,
   AppSettings,
   AppSnapshot,
+  DesktopEvent,
+  DownloadedUpdateResult,
   EngineEvent,
+  ExternalAction,
   PreviewFilePage,
   QueueMove,
   RemoveTorrentInput,
   TorrentFilePage,
-  TorrentSummary
+  TorrentSummary,
+  UpdateCheckResult
 } from './dto';
 import type { BitQuarryBridge } from './types';
 
 export const ENGINE_EVENT_NAME = 'bitquarry://engine-event';
+export const DESKTOP_EVENT_NAME = 'bitquarry://desktop-event';
 
 function onePath(value: string | string[] | null): string | null {
   return Array.isArray(value) ? (value[0] ?? null) : value;
@@ -32,6 +38,17 @@ export function createTauriBridge(): BitQuarryBridge {
     async subscribe(listener) {
       return listen<EngineEvent>(ENGINE_EVENT_NAME, (event) => listener(event.payload));
     },
+    async subscribeDesktop(listener) {
+      return listen<DesktopEvent>(DESKTOP_EVENT_NAME, (event) => listener(event.payload));
+    },
+    desktopReady: () => invoke<number>('desktop_ready'),
+    takeActivationPreview: () => invoke<ActivationPreview>('take_activation_preview'),
+    openExternalAction: (action: ExternalAction) =>
+      invoke<void>('open_external_action', { action }),
+    checkForUpdates: () => invoke<UpdateCheckResult>('check_for_updates'),
+    downloadUpdate: (version: string) =>
+      invoke<DownloadedUpdateResult>('download_update', { version }),
+    applyUpdate: (version: string) => invoke<void>('apply_update', { version }),
     async chooseTorrentFile() {
       return onePath(
         await open({

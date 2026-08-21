@@ -132,5 +132,10 @@ $lines.Add("BitQuarry itself is licensed under MIT OR Apache-2.0; see LICENSE-MI
 
 $parent = Split-Path -Parent $OutputPath
 New-Item -ItemType Directory -Path $parent -Force | Out-Null
-Set-Content -LiteralPath $OutputPath -Value $lines -Encoding utf8
+$content = ($lines -join [System.Environment]::NewLine) + [System.Environment]::NewLine
+[System.IO.File]::WriteAllText(
+    [System.IO.Path]::GetFullPath($OutputPath),
+    $content,
+    [System.Text.UTF8Encoding]::new($false)
+)
 Get-Item -LiteralPath $OutputPath

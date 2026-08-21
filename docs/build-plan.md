@@ -103,6 +103,15 @@ refuse links, reparse points, traversal, or ambiguous Windows paths.
 
 ## Milestone 2: v0.4 desktop and distribution
 
+The accepted, implementation-ready plan is in
+[docs/v0.4-build-plan.md](v0.4-build-plan.md). It records the architecture,
+settings migration, security boundaries, package variants, updater key
+custody, phased delivery gates, and acceptance matrix.
+
+The corresponding [execution plan](v0.4-implementation-plan.md) maps that work
+to the current repository files and records the approved one-commit,
+one-final-push procedure. Implementation has not started.
+
 - Refresh the UI around a compact torrent list, thin toolbar, collapsible
   inspector, and simple settings surface.
 - Use a 1280x720 default window and a 960x540 minimum window.
@@ -114,6 +123,12 @@ refuse links, reparse points, traversal, or ambiguous Windows paths.
 - Produce both an installer and a portable ZIP.
 - Continue publishing unsigned Windows packages with SHA-256 checksums while
   Authenticode signing is deferred.
+
+Accepted desktop defaults are close-to-tray with a configurable close-to-quit
+alternative, autostart hidden when enabled with a configurable visible-start
+alternative, sequential preflights for multiple dropped torrents, private
+notification text as an option, and user-confirmed Windows association
+selection. The existing UI is refined rather than replaced.
 
 ### Automatic update checks
 
@@ -185,6 +200,12 @@ Measure these on a clean supported Windows installation:
 Generated Rust targets, frontend dependencies, and smoke profiles remain
 disposable and should be removed after verification. Final release artifacts,
 checksums, notices, and recovery evidence are retained.
+
+The final v0.4 measurements are recorded in
+[`docs/evidence/v0.4-release.md`](evidence/v0.4-release.md). Package size and
+settled CPU pass these targets. The WebView2-based UI misses the aspirational
+startup and process-tree memory targets on the release machine; this is an
+explicit performance exception, not an unmeasured claim.
 
 ## Immediate implementation order
 
