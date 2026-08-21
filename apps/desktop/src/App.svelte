@@ -3,8 +3,10 @@
   import { appState } from './app/app-state.svelte';
   import type { TorrentSummary } from './bridge';
   import DownloadList from './components/DownloadList.svelte';
+  import DropOverlay from './components/DropOverlay.svelte';
   import AddPreviewModal from './components/AddPreviewModal.svelte';
   import Inspector from './components/Inspector.svelte';
+  import HelpModal from './components/HelpModal.svelte';
   import MagnetModal from './components/MagnetModal.svelte';
   import ReuseExistingModal from './components/ReuseExistingModal.svelte';
   import RemovalModal from './components/RemovalModal.svelte';
@@ -13,6 +15,7 @@
   import StatusBar from './components/StatusBar.svelte';
   import ToastStack from './components/ToastStack.svelte';
   import Toolbar from './components/Toolbar.svelte';
+  import UpdateDialog from './components/UpdateDialog.svelte';
 
   let mobileInspectorOpen = $state(false);
 
@@ -36,8 +39,10 @@
 
     if (event.key === 'Escape') {
       if (appState.removalTorrentId) appState.closeRemoval();
+      else if (appState.updateInfo) appState.closeUpdate();
       else if (appState.reuseConfirmationTorrentId) appState.closeReuseConfirmation();
       else if (appState.addPreview) appState.closeAddPreview();
+      else if (appState.helpModalOpen) appState.closeHelp();
       else if (appState.settingsModalOpen) appState.closeSettings();
       else if (appState.magnetModalOpen) appState.closeMagnetModal();
       else if (mobileInspectorOpen) closeInspector();
@@ -79,6 +84,7 @@
       onAddMagnet={appState.openMagnetModal}
       onToggleTheme={appState.toggleTheme}
       onOpenSettings={appState.openSettings}
+      onOpenHelp={appState.openHelp}
     />
 
     <div class="content-grid">
@@ -130,6 +136,14 @@
   </main>
 </div>
 
+{#if appState.activationQueueCount > 0 && !appState.addPreview}
+  <div class="activation-queue" role="status">
+    {appState.activationQueueCount} torrent{appState.activationQueueCount === 1 ? '' : 's'} waiting
+  </div>
+{/if}
+
+<DropOverlay active={appState.dragActive} itemCount={appState.draggedItemCount} />
+
 <MagnetModal
   open={appState.magnetModalOpen}
   defaultDestination={appState.settings.downloads.defaultPath}
@@ -137,6 +151,17 @@
   onClose={appState.closeMagnetModal}
   onSubmit={appState.addMagnet}
   onChooseFolder={appState.chooseDownloadFolder}
+/>
+
+<UpdateDialog
+  update={appState.updateInfo}
+  downloaded={appState.updateDownloaded}
+  downloadBusy={appState.updateDownloadBusy}
+  applyBusy={appState.updateApplyBusy}
+  onClose={appState.closeUpdate}
+  onDownload={() => void appState.downloadUpdate()}
+  onApply={() => void appState.applyUpdate()}
+  onOpenDownloads={() => void appState.openUpdateDownloads()}
 />
 
 <AddPreviewModal
@@ -157,6 +182,14 @@
   onClose={appState.closeSettings}
   onSave={appState.saveSettings}
   onChooseFolder={appState.chooseDownloadFolder}
+  updateCheckBusy={appState.updateCheckBusy}
+  onCheckForUpdates={() => void appState.checkForUpdates()}
+/>
+
+<HelpModal
+  open={appState.helpModalOpen}
+  onClose={appState.closeHelp}
+  onOpenAction={(action) => void appState.openExternalAction(action)}
 />
 
 <RemovalModal
@@ -198,6 +231,21 @@
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
     overflow: hidden;
+  }
+
+  .activation-queue {
+    position: fixed;
+    z-index: 90;
+    right: 16px;
+    bottom: 42px;
+    padding: 7px 10px;
+    border: 1px solid var(--accent-border);
+    border-radius: 999px;
+    background: var(--surface-overlay);
+    color: var(--accent-text);
+    box-shadow: var(--shadow-panel);
+    font-size: 10px;
+    font-weight: 700;
   }
 
   .workspace::before {

@@ -5,18 +5,63 @@ use bitquarry_engine::{
     AddPreview, AddRequest, CollisionPolicy, DownloadId, DownloadSource, RemoveOptions,
     SeedingPolicy, TorrentRateLimits,
 };
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::dto::{
-    AddPreviewDto, AppSnapshotDto, FileSelectionDto, PreviewFilePageDto, TorrentFileDto,
-    TorrentFilePageDto, TorrentSummaryDto,
+    ActivationPreviewDto, AddPreviewDto, AppSnapshotDto, FileSelectionDto, PreviewFilePageDto,
+    TorrentFileDto, TorrentFilePageDto, TorrentSummaryDto,
 };
 use crate::error::CommandError;
+use crate::external_links::ExternalAction;
 use crate::settings::AppSettings;
 use crate::state::DesktopState;
 
 const MAX_TORRENT_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_FILE_PAGE_SIZE: usize = 100;
+
+#[tauri::command]
+pub fn desktop_ready(app: AppHandle, state: State<'_, DesktopState>) -> usize {
+    let pending = state.pending_activation_count();
+    if state.settings().updates.automatic_checks {
+        tauri::async_runtime::spawn(async move {
+            let result = app.state::<DesktopState>().check_updates(&app, false).await;
+            match result {
+                Ok(result) if result.status == crate::updates::UpdateCheckStatus::Available => {
+                    crate::events::emit_update_available(&app, result);
+                }
+                Ok(_) => {}
+                Err(error) => tracing::debug!(
+                    error = %crate::privacy::redact_for_log(&error.to_string()),
+                    "automatic update check was unavailable"
+                ),
+            }
+        });
+    }
+    pending
+}
+
+#[tauri::command]
+pub async fn take_activation_preview(
+    state: State<'_, DesktopState>,
+) -> Result<ActivationPreviewDto, CommandError> {
+    let Some(activation) = state.take_activation() else {
+        return Ok(ActivationPreviewDto {
+            preview: None,
+            pending: 0,
+        });
+    };
+    let source = match activation {
+        crate::activation::Activation::TorrentFile(path) => {
+            DownloadSource::TorrentBytes(read_torrent_file(&path).await?)
+        }
+        crate::activation::Activation::Magnet(uri) => DownloadSource::Magnet(uri),
+    };
+    let preview = remember_inspection(&state, source).await?;
+    Ok(ActivationPreviewDto {
+        preview: Some(preview),
+        pending: state.pending_activation_count(),
+    })
+}
 
 #[tauri::command]
 pub async fn get_app_snapshot(
@@ -31,11 +76,33 @@ pub async fn get_app_snapshot(
 #[tauri::command]
 pub async fn update_settings(
     settings: AppSettings,
+    app: AppHandle,
     state: State<'_, DesktopState>,
 ) -> Result<AppSettings, CommandError> {
     settings.validate()?;
     let previous = state.settings();
-    crate::settings::save(&state.paths.settings_file, &settings)?;
+    let autostart_changed =
+        previous.desktop.start_with_windows != settings.desktop.start_with_windows;
+    if autostart_changed {
+        crate::autostart::set_enabled(&app, settings.desktop.start_with_windows).map_err(
+            |error| {
+                tracing::error!(
+                    error = %crate::privacy::redact_for_log(&error),
+                    "BitQuarry autostart setting could not be applied"
+                );
+                CommandError::new(
+                    "desktop_integration_failed",
+                    "Start with Windows could not be changed.",
+                )
+            },
+        )?;
+    }
+    if let Err(error) = crate::settings::save(&state.paths.settings_file, &settings) {
+        if autostart_changed {
+            let _ = crate::autostart::set_enabled(&app, previous.desktop.start_with_windows);
+        }
+        return Err(error.into());
+    }
     state.replace_settings(settings.clone());
     if let Err(error) = state
         .handle
@@ -44,6 +111,9 @@ pub async fn update_settings(
     {
         let _ = crate::settings::save(&state.paths.settings_file, &previous);
         state.replace_settings(previous.clone());
+        if autostart_changed {
+            let _ = crate::autostart::set_enabled(&app, previous.desktop.start_with_windows);
+        }
         let _ = state
             .handle
             .configure(previous.engine_runtime_settings())
@@ -288,10 +358,103 @@ pub async fn get_torrent_files(
 }
 
 #[tauri::command]
-pub async fn shutdown(app: AppHandle, state: State<'_, DesktopState>) -> Result<(), CommandError> {
-    state.shutdown().await?;
-    app.exit(0);
+pub async fn shutdown(app: AppHandle) -> Result<(), CommandError> {
+    DesktopState::request_app_shutdown(app);
     Ok(())
+}
+
+#[tauri::command]
+pub fn open_external_action(action: ExternalAction, app: AppHandle) -> Result<(), CommandError> {
+    crate::external_links::open(&app, action).map_err(|error| {
+        tracing::warn!(
+            error = %crate::privacy::redact_for_log(&error),
+            "approved external page could not be opened"
+        );
+        CommandError::new(
+            "external_link_failed",
+            "The page could not be opened in your system browser.",
+        )
+    })
+}
+
+#[tauri::command]
+pub async fn check_for_updates(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+) -> Result<crate::updates::UpdateCheckResult, CommandError> {
+    state
+        .check_updates(&app, true)
+        .await
+        .map_err(|error| update_command_error("check", error))
+}
+
+#[tauri::command]
+pub async fn download_update(
+    version: String,
+    state: State<'_, DesktopState>,
+) -> Result<crate::updates::DownloadedUpdateResult, CommandError> {
+    validate_update_version(&version)?;
+    state
+        .download_update(&version)
+        .await
+        .map_err(|error| update_command_error("download", error))
+}
+
+#[tauri::command]
+pub async fn apply_update(
+    version: String,
+    state: State<'_, DesktopState>,
+) -> Result<(), CommandError> {
+    validate_update_version(&version)?;
+    let (update, bytes) = state
+        .take_downloaded_update(&version)
+        .await
+        .map_err(|error| update_command_error("install", error))?;
+    tokio::time::timeout(std::time::Duration::from_secs(5), state.shutdown())
+        .await
+        .map_err(|_| {
+            CommandError::new(
+                "update_shutdown_failed",
+                "BitQuarry could not stop safely for the update. Try again after pausing active transfers.",
+            )
+        })??;
+    update
+        .install(bytes)
+        .map_err(|error| update_command_error("install", error))?;
+    Ok(())
+}
+
+fn validate_update_version(version: &str) -> Result<(), CommandError> {
+    if version.len() > 64
+        || version.is_empty()
+        || !version
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'+'))
+    {
+        return Err(CommandError::new(
+            "invalid_request",
+            "The update version is invalid.",
+        ));
+    }
+    Ok(())
+}
+
+fn update_command_error(action: &'static str, error: impl std::fmt::Display) -> CommandError {
+    tracing::warn!(
+        action,
+        error = %crate::privacy::redact_for_log(&error.to_string()),
+        "update operation failed"
+    );
+    CommandError::new(
+        "update_failed",
+        match action {
+            "check" => {
+                "BitQuarry could not check for updates. Check your connection and try again."
+            }
+            "download" => "The signed update could not be downloaded or verified.",
+            _ => "The update could not be installed. Restart BitQuarry and try again.",
+        },
+    )
 }
 
 fn torrent_after_command(

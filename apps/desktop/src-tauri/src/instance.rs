@@ -57,11 +57,22 @@ impl Drop for StateLock {
 }
 
 pub fn focus_main_window(app: &AppHandle) {
+    if let Some(state) = app.try_state::<crate::state::DesktopState>() {
+        let _ = state.transition_lifecycle(crate::lifecycle::LifecycleEvent::ActivationRequested);
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
     }
+}
+
+pub fn handle_second_instance(app: &AppHandle, arguments: Vec<String>, cwd: String) {
+    if let Some(state) = app.try_state::<crate::state::DesktopState>() {
+        let summary = state.enqueue_activation_arguments(&arguments, Path::new(&cwd));
+        crate::events::emit_activation_summary(app, summary);
+    }
+    focus_main_window(app);
 }
 
 #[cfg(test)]

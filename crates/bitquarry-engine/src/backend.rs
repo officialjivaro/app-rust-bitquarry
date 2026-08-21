@@ -350,7 +350,7 @@ fn session_options(config: &EngineConfig) -> SessionOptions {
                 folder: Some(config.state_dir.join("session")),
             }),
         listen_port_range: config.listen_port_range.clone(),
-        // BitQuarry v0.3 intentionally has no UPnP surface. librqbit's
+        // BitQuarry v0.4 intentionally has no UPnP surface. librqbit's
         // upstream dependency is patched to a fail-closed stub as defense
         // in depth because upstream does not feature-gate it.
         enable_upnp_port_forwarding: false,

@@ -169,19 +169,23 @@ export function createMockBridge(): BitQuarryBridge {
   const listeners = new Set<(event: EngineEvent) => void>();
   const previews = new Map<string, AddPreview>();
   let settings: AppSettings = {
-    version: 1,
+    version: 2,
     downloads: { defaultPath: 'C:\\Users\\Demo\\Jivaro\\BitQuarry\\downloads' },
     bandwidth: { downloadLimitKbps: null, uploadLimitKbps: 100 },
     queue: { maxActiveDownloads: 3, maxActiveSeeds: 5 },
     seeding: { mode: 'unlimited', ratioLimit: 2, timeLimitMinutes: 60 },
-    appearance: { theme: 'dark' }
+    appearance: { theme: 'dark' },
+    desktop: { closeBehavior: 'tray', startWithWindows: false, startMinimized: true },
+    notifications: { enabled: true, hideTorrentNames: false },
+    updates: { automaticChecks: true }
   };
 
   const snapshot = (): AppSnapshot => ({
     revision,
     torrents: clone(torrents),
     aggregate: aggregate(torrents),
-    settings: clone(settings)
+    settings: clone(settings),
+    distribution: 'portable'
   });
   const publish = () => {
     revision += 1;
@@ -203,6 +207,23 @@ export function createMockBridge(): BitQuarryBridge {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    async subscribeDesktop() {
+      return () => {};
+    },
+    async desktopReady() {
+      return 0;
+    },
+    async takeActivationPreview() {
+      return { preview: null, pending: 0 };
+    },
+    async openExternalAction() {},
+    async checkForUpdates() {
+      return { status: 'up-to-date', currentVersion: '0.4.0' };
+    },
+    async downloadUpdate(version) {
+      return { version, bytes: 2_000_000 };
+    },
+    async applyUpdate() {},
     async chooseTorrentFile() {
       return 'C:\\Users\\Demo\\Desktop\\Open Terrain Collection.torrent';
     },

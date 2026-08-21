@@ -11,6 +11,11 @@
 - [ ] close/reopen test verifies queue persistence and bounded shutdown
 - [ ] portable executable starts from a path containing spaces
 - [ ] a second launch focuses the existing instance without touching shared state
+- [ ] installed and portable features compile independently and cannot be enabled together
+- [ ] current-user install, upgrade, and uninstall pass without administrator access
+- [ ] `.torrent` and `magnet` defaults/UserChoice values remain unchanged
+- [ ] portable launch creates no handler registry entries
+- [ ] uninstall preserves `%USERPROFILE%\Jivaro\BitQuarry` and downloaded data
 
 ## Supply chain and packaging
 
@@ -19,8 +24,15 @@
 - [ ] release archive includes `LICENSE-MIT`, `LICENSE-APACHE`, `THIRD-PARTY-NOTICES.txt`, and checksum
 - [ ] executable version and product metadata match the tag
 - [ ] release manifest records the Authenticode status accurately
+- [ ] release manifests identify `portable` or `installed` distribution explicitly
 - [ ] unsigned packages clearly disclose Unknown Publisher behavior and publish SHA-256 checksums
 - [ ] update artifacts and metadata have a valid application-update signature when automatic updates are enabled
+- [ ] production update metadata and artifact URLs use HTTPS only
+- [ ] valid local signed fixture is accepted; invalid signature, malformed/missing
+      feed, downgrade/replay, missing size, and offline feed fail closed
+- [ ] updater private key, DPAPI credential, and recovery password are absent
+      from repository, logs, `dist`, and CI artifacts
+- [ ] encrypted updater-key recovery copy is verified on offline removable media
 
 ## Privacy and recovery
 
@@ -29,3 +41,4 @@
 - [ ] startup failure is visible and points to the per-user log directory
 - [ ] `%USERPROFILE%\Jivaro\BitQuarry` contains all application-owned mutable state
 - [ ] clean close completes within five seconds during an active transfer
+- [ ] release notes state that v0.3 requires a one-time manual v0.4 upgrade

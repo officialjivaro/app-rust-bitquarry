@@ -32,6 +32,13 @@ events. It owns atomic settings, the managed metainfo store, single-instance
 coordination, the state-directory lock, graceful close, and bounded diagnostic
 logging. It must not grow tracker, peer-wire, or piece-selection logic.
 
+Desktop integration is split into typed services for activation validation,
+lifecycle transitions, tray/autostart behavior, notifications, distribution
+identity, fixed external actions, and updates. The portable and installed
+features are mutually exclusive. Only the installed NSIS package registers
+BitQuarry through current-user Windows capabilities; it does not write
+protected `UserChoice` values or claim `.torrent`/`magnet` defaults directly.
+
 ## Frontend
 
 All Tauri calls live in `src/bridge`. Features own their components and

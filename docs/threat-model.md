@@ -44,7 +44,7 @@ API so validation and policy remain BitQuarry-owned.
 
 ## Current non-goals
 
-BitQuarry 0.3 does not claim anonymity, malicious-content scanning, protocol
+BitQuarry 0.4 does not claim anonymity, malicious-content scanning, protocol
 encryption, sandboxing of downloaded files, or protection from a fully
 compromised operating-system account. The user remains responsible for the
 content they download and open.

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use bitquarry_engine::{EngineRuntimeSettings, SeedingPolicy, TorrentRateLimits};
 
-pub const SETTINGS_VERSION: u32 = 1;
+pub const SETTINGS_VERSION: u32 = 2;
 pub const DEFAULT_UPLOAD_LIMIT_KBPS: u32 = 100;
 pub const DEFAULT_MAX_ACTIVE_DOWNLOADS: u16 = 3;
 pub const DEFAULT_MAX_ACTIVE_SEEDS: u16 = 5;
@@ -27,6 +27,12 @@ pub struct AppSettings {
     pub seeding: SeedingSettings,
     #[serde(default)]
     pub appearance: AppearanceSettings,
+    #[serde(default)]
+    pub desktop: DesktopSettings,
+    #[serde(default)]
+    pub notifications: NotificationSettings,
+    #[serde(default)]
+    pub updates: UpdateSettings,
 }
 
 impl AppSettings {
@@ -40,6 +46,9 @@ impl AppSettings {
             queue: QueueSettings::default(),
             seeding: SeedingSettings::default(),
             appearance: AppearanceSettings::default(),
+            desktop: DesktopSettings::default(),
+            notifications: NotificationSettings::default(),
+            updates: UpdateSettings::default(),
         }
     }
 
@@ -192,6 +201,62 @@ pub struct AppearanceSettings {
     pub theme: Theme,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CloseBehavior {
+    #[default]
+    Tray,
+    Quit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopSettings {
+    pub close_behavior: CloseBehavior,
+    pub start_with_windows: bool,
+    pub start_minimized: bool,
+}
+
+impl Default for DesktopSettings {
+    fn default() -> Self {
+        Self {
+            close_behavior: CloseBehavior::Tray,
+            start_with_windows: false,
+            start_minimized: true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationSettings {
+    pub enabled: bool,
+    pub hide_torrent_names: bool,
+}
+
+impl Default for NotificationSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            hide_torrent_names: false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateSettings {
+    pub automatic_checks: bool,
+}
+
+impl Default for UpdateSettings {
+    fn default() -> Self {
+        Self {
+            automatic_checks: true,
+        }
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum SettingsError {
     #[error("settings I/O failed: {0}")]
@@ -221,9 +286,13 @@ pub fn save(path: &Path, settings: &AppSettings) -> Result<(), SettingsError> {
 }
 
 fn decode_and_migrate(bytes: &[u8], defaults: &AppSettings) -> Result<AppSettings, SettingsError> {
-    let value: serde_json::Value = serde_json::from_slice(bytes)?;
+    let mut value: serde_json::Value = serde_json::from_slice(bytes)?;
     match value.get("version").and_then(serde_json::Value::as_u64) {
         Some(version) if version == u64::from(SETTINGS_VERSION) => {
+            Ok(serde_json::from_value(value)?)
+        }
+        Some(1) => {
+            value["version"] = serde_json::Value::from(SETTINGS_VERSION);
             Ok(serde_json::from_value(value)?)
         }
         Some(version) => Err(SettingsError::UnsupportedVersion(
@@ -316,7 +385,7 @@ mod tests {
     use tempfile::tempdir;
 
     use super::{
-        AppSettings, DEFAULT_MAX_ACTIVE_DOWNLOADS, DEFAULT_MAX_ACTIVE_SEEDS,
+        AppSettings, CloseBehavior, DEFAULT_MAX_ACTIVE_DOWNLOADS, DEFAULT_MAX_ACTIVE_SEEDS,
         DEFAULT_UPLOAD_LIMIT_KBPS, SETTINGS_VERSION, SeedingMode, Theme, load_or_create, save,
     };
 
@@ -336,6 +405,12 @@ mod tests {
         );
         assert_eq!(settings.queue.max_active_seeds, DEFAULT_MAX_ACTIVE_SEEDS);
         assert_eq!(settings.seeding.mode, SeedingMode::Unlimited);
+        assert_eq!(settings.desktop.close_behavior, CloseBehavior::Tray);
+        assert!(!settings.desktop.start_with_windows);
+        assert!(settings.desktop.start_minimized);
+        assert!(settings.notifications.enabled);
+        assert!(!settings.notifications.hide_torrent_names);
+        assert!(settings.updates.automatic_checks);
 
         let runtime = settings.engine_runtime_settings();
         assert_eq!(runtime.global_rate_limits.download_limit_kbps, None);
@@ -378,6 +453,42 @@ mod tests {
         assert_eq!(migrated.downloads.default_path, legacy_downloads);
         assert_eq!(migrated.seeding.mode, SeedingMode::Disabled);
         assert_eq!(migrated.appearance.theme, Theme::Light);
+    }
+
+    #[test]
+    fn version_one_settings_migrate_losslessly_with_v04_defaults() {
+        let temp = tempdir().expect("tempdir");
+        let path = temp.path().join("settings.json");
+        let downloads = temp.path().join("custom-downloads");
+        let value = serde_json::json!({
+            "version": 1,
+            "downloads": { "defaultPath": downloads },
+            "bandwidth": { "downloadLimitKbps": 250, "uploadLimitKbps": 75 },
+            "queue": { "maxActiveDownloads": 4, "maxActiveSeeds": 6 },
+            "seeding": { "mode": "ratio", "ratioLimit": 3.5, "timeLimitMinutes": 90 },
+            "appearance": { "theme": "light" }
+        });
+        fs::write(&path, serde_json::to_vec(&value).expect("encode v1")).expect("write v1");
+
+        let migrated = load_or_create(&path, AppSettings::defaults(temp.path().join("downloads")))
+            .expect("migrate v1");
+
+        assert_eq!(migrated.version, SETTINGS_VERSION);
+        assert_eq!(migrated.downloads.default_path, downloads);
+        assert_eq!(migrated.bandwidth.download_limit_kbps, Some(250));
+        assert_eq!(migrated.bandwidth.upload_limit_kbps, Some(75));
+        assert_eq!(migrated.queue.max_active_downloads, 4);
+        assert_eq!(migrated.queue.max_active_seeds, 6);
+        assert_eq!(migrated.seeding.mode, SeedingMode::Ratio);
+        assert_eq!(migrated.seeding.ratio_limit, 3.5);
+        assert_eq!(migrated.seeding.time_limit_minutes, 90);
+        assert_eq!(migrated.appearance.theme, Theme::Light);
+        assert_eq!(migrated.desktop.close_behavior, CloseBehavior::Tray);
+        assert!(!migrated.desktop.start_with_windows);
+        assert!(migrated.desktop.start_minimized);
+        assert!(migrated.notifications.enabled);
+        assert!(!migrated.notifications.hide_torrent_names);
+        assert!(migrated.updates.automatic_checks);
     }
 
     #[test]

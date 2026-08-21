@@ -4,14 +4,13 @@ BitQuarry is a lightweight, Windows-first BitTorrent desktop downloader built wi
 
 ## Current build
 
-BitQuarry 0.3 is an installer-free Windows application. Application-owned data
-is kept under `%USERPROFILE%\Jivaro\BitQuarry`, separated into durable config,
-downloads, engine state, managed metainfo, logs, and disposable cache folders.
-Windows may show a SmartScreen warning for unsigned development builds.
-BitQuarry uses the WebView2 runtime included with current supported Windows
-installations.
+BitQuarry 0.4 is a lightweight Windows application available as a per-user
+installer and a portable executable. Application-owned data is kept under
+`%USERPROFILE%\Jivaro\BitQuarry`, separated into durable config, downloads,
+engine state, managed metainfo, logs, and disposable cache folders. BitQuarry
+uses the WebView2 runtime included with supported Windows installations.
 
-Version 0.3 downloads BitTorrent v1 `.torrent` files and magnets through
+Version 0.4 downloads BitTorrent v1 `.torrent` files and magnets through
 trackers, DHT, and explicit magnet peers. A preflight displays metadata and lets
 the user choose files, destination, rate limits, and seeding behavior before
 downloading. Settings persist atomically; queue order and active limits survive
@@ -20,10 +19,18 @@ cap. Removal keeps payload and managed metainfo unless the user explicitly
 selects permanent deletion. Protocol encryption and v2-only torrents remain
 deferred.
 
-The source and desktop UI were reconstructed after a workstation reset and the
-v0.3 core-controls milestone was verified on 2026-08-21. Direct packages remain
-unsigned for now and include SHA-256 checksums. The accepted path to the public
-jtorrent.net release is recorded in `docs/build-plan.md`.
+Desktop integration includes drag-and-drop, single-instance activation, browser
+magnet links, Open With registration for `.torrent`, tray controls,
+close-to-tray, optional start-with-Windows, privacy-safe notifications, and
+automatic signed update checks. Windows default-app choices are never replaced
+silently. The portable build registers nothing and opens the downloads page
+instead of downloading an installer.
+
+Direct packages remain unsigned with Authenticode, so Windows may show an
+Unknown Publisher or SmartScreen warning. Every package includes a SHA-256
+checksum, and installed-build updates also require BitQuarry's separate
+cryptographic updater signature. Version 0.3 did not contain an updater and
+therefore needs a one-time manual install of 0.4.
 
 The repository is deliberately split into reusable layers:
 
@@ -54,11 +61,11 @@ pnpm check
 pnpm build
 ```
 
-Create an installer-free Windows executable with:
+Create an installer-free Windows executable with the explicit portable build:
 
 ```powershell
 cd apps/desktop
-pnpm tauri build --no-bundle
+pnpm tauri build --no-bundle -- --locked --no-default-features --features portable-build
 ```
 
 The raw executable still uses the WebView2 runtime included with supported Windows installations.
@@ -70,6 +77,26 @@ checksums, and create a portable license-bearing archive, run:
 .\scripts\build-portable.ps1
 ```
 
+Build the per-user NSIS package and signed updater feed with:
+
+```powershell
+.\scripts\build-installer.ps1
+```
+
+This requires the external encrypted updater key described in
+`docs/updater-release.md`; the private key is never stored in the repository.
+
+The installer writes only to the current user's `%LOCALAPPDATA%` and HKCU
+registry hive. It offers BitQuarry through Windows Registered Applications and
+Open With without changing protected default-app choices. The portable build
+does not register file or URL handlers. To exercise install, upgrade, handler,
+and uninstall behavior on a clean current-user installation state, run:
+
+```powershell
+.\scripts\test-windows-integration.ps1 -InstallerPath .\dist\BitQuarry-v0.4.0-windows-x64-setup.exe
+```
+
 Windows Authenticode signing is deferred. Direct packages record their unsigned
-status and include SHA-256 checksums. Future automatic-update packages use a
-separate cryptographic update signature whose private key is never committed.
+status and include SHA-256 checksums. Automatic-update packages use a separate
+mandatory signature whose private key is never committed. See
+`docs/updater-release.md` for the manual jtorrent.net publishing procedure.

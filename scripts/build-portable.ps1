@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "0.2.0",
+    [string]$Version = "0.4.0",
     [switch]$SkipBuild,
     [switch]$RequireSignature
 )
@@ -198,19 +198,24 @@ Assert-DirectoryTreeHasNoReparsePoints -Path $packageDirectory
 Assert-NotReparsePoint -Path $noticePath
 
 if (-not $SkipBuild) {
+    $hadCi = Test-Path Env:\CI
+    $previousCi = $env:CI
     Push-Location $desktopDirectory
     try {
-        pnpm install --frozen-lockfile
+        $env:CI = 'true'
+        corepack pnpm@11.16.0 install --frozen-lockfile
         if ($LASTEXITCODE -ne 0) {
             throw "pnpm install failed with exit code $LASTEXITCODE"
         }
-        pnpm tauri build --no-bundle -- --locked
+        & (Join-Path $desktopDirectory "node_modules\.bin\tauri.cmd") build --no-bundle -- --locked --no-default-features --features portable-build
         if ($LASTEXITCODE -ne 0) {
             throw "pnpm tauri build failed with exit code $LASTEXITCODE"
         }
     }
     finally {
         Pop-Location
+        if ($hadCi) { $env:CI = $previousCi }
+        else { Remove-Item Env:\CI -ErrorAction SilentlyContinue }
     }
 }
 
@@ -232,6 +237,7 @@ if ($RequireSignature -and $signature.Status -ne "Valid") {
 $manifest = [ordered]@{
     product = $executableMetadata.ProductName
     version = $Version
+    distribution = "portable"
     fileVersion = $executableMetadata.FileVersion
     productVersion = $executableMetadata.ProductVersion
     platform = "windows-x64"
@@ -241,7 +247,12 @@ $manifest = [ordered]@{
     signatureStatus = $signature.Status.ToString()
     signer = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { $null }
 }
-$manifest | ConvertTo-Json | Set-Content -LiteralPath $manifestPath -Encoding utf8
+$manifestJson = $manifest | ConvertTo-Json
+[System.IO.File]::WriteAllText(
+    $manifestPath,
+    $manifestJson,
+    [System.Text.UTF8Encoding]::new($false)
+)
 
 & (Join-Path $PSScriptRoot "generate-third-party-notices.ps1") -OutputPath $noticePath
 

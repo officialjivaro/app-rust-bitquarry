@@ -14,6 +14,7 @@ pub struct AppSnapshotDto {
     pub torrents: Vec<TorrentSummaryDto>,
     pub aggregate: AggregateDto,
     pub settings: AppSettings,
+    pub distribution: crate::distribution::DistributionKind,
 }
 
 impl AppSnapshotDto {
@@ -27,6 +28,7 @@ impl AppSnapshotDto {
                 .collect(),
             aggregate: AggregateDto::from(snapshot.aggregate),
             settings,
+            distribution: crate::distribution::current(),
         }
     }
 }
@@ -181,6 +183,13 @@ pub struct AddPreviewDto {
     pub file_count: usize,
     pub trackers: Vec<String>,
     pub files: Vec<TorrentFileDto>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivationPreviewDto {
+    pub preview: Option<AddPreviewDto>,
+    pub pending: usize,
 }
 
 impl AddPreviewDto {

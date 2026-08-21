@@ -8,11 +8,15 @@ import {
   type BitQuarryBridge,
   type CommandError,
   type DestinationConflict,
+  type DesktopEvent,
+  type DistributionKind,
   type EngineAlert,
   type EngineEvent,
+  type ExternalAction,
   type PreviewFilePage,
   type QueueMove,
   type Theme,
+  type UpdateCheckResult,
   type TorrentFilePage,
   type TorrentSummary,
   type Unsubscribe
@@ -49,12 +53,15 @@ const EMPTY_AGGREGATE: AggregateStats = {
   activeTorrents: 0
 };
 const EMPTY_SETTINGS: AppSettings = {
-  version: 1,
+  version: 2,
   downloads: { defaultPath: '' },
   bandwidth: { downloadLimitKbps: null, uploadLimitKbps: 100 },
   queue: { maxActiveDownloads: 3, maxActiveSeeds: 5 },
   seeding: { mode: 'unlimited', ratioLimit: 2, timeLimitMinutes: 60 },
-  appearance: { theme: 'dark' }
+  appearance: { theme: 'dark' },
+  desktop: { closeBehavior: 'tray', startWithWindows: false, startMinimized: true },
+  notifications: { enabled: true, hideTorrentNames: false },
+  updates: { automaticChecks: true }
 };
 
 function preferredTheme(): Theme {
@@ -97,6 +104,7 @@ export class AppState {
   torrents = $state<TorrentSummary[]>([]);
   aggregate = $state<AggregateStats>({ ...EMPTY_AGGREGATE });
   settings = $state<AppSettings>(structuredClone(EMPTY_SETTINGS));
+  distribution = $state<DistributionKind>('portable');
   selectedTorrentId = $state<string | null>(null);
   filter = $state<TorrentFilter>('all');
   searchQuery = $state('');
@@ -108,6 +116,7 @@ export class AppState {
   settingsSaveBusy = $state(false);
   magnetModalOpen = $state(false);
   settingsModalOpen = $state(false);
+  helpModalOpen = $state(false);
   addPreview = $state<AddPreview | null>(null);
   previewDestination = $state('');
   previewPage = $state<PreviewPageState | null>(null);
@@ -117,10 +126,20 @@ export class AppState {
   destinationConflicts = $state<Record<string, DestinationConflict>>({});
   reuseConfirmationTorrentId = $state<string | null>(null);
   toasts = $state<Toast[]>([]);
+  dragActive = $state(false);
+  draggedItemCount = $state(0);
+  activationQueueCount = $state(0);
+  updateInfo = $state<UpdateCheckResult | null>(null);
+  updateDownloaded = $state(false);
+  updateCheckBusy = $state(false);
+  updateDownloadBusy = $state(false);
+  updateApplyBusy = $state(false);
 
   readonly runtime;
   private readonly bridge: BitQuarryBridge;
   private unsubscribe?: Unsubscribe;
+  private desktopUnsubscribe?: Unsubscribe;
+  private activationPreviewBusy = false;
   private toastSequence = 0;
   private snapshotRevision = -1;
   private lifecycleGeneration = 0;
@@ -192,6 +211,18 @@ export class AppState {
           this.notify('info', 'Live updates are temporarily unavailable', `The queue still loaded. ${errorMessage(error)}`);
         }
       });
+    void this.bridge
+      .subscribeDesktop(this.handleDesktopEvent)
+      .then((unsubscribe) => {
+        if (generation !== this.lifecycleGeneration) return unsubscribe();
+        this.desktopUnsubscribe?.();
+        this.desktopUnsubscribe = unsubscribe;
+      })
+      .catch((error) => {
+        if (generation === this.lifecycleGeneration) {
+          this.notify('info', 'Desktop integration is temporarily unavailable', errorMessage(error));
+        }
+      });
     try {
       const snapshot = await this.bridge.getSnapshot();
       if (generation !== this.lifecycleGeneration) return;
@@ -202,6 +233,8 @@ export class AppState {
       }
       this.selectedTorrentId ??= this.torrents[0]?.id ?? null;
       if (this.selectedTorrent) void this.loadTorrentFiles(this.selectedTorrent.id);
+      this.activationQueueCount = await this.bridge.desktopReady();
+      if (generation === this.lifecycleGeneration) void this.advanceActivationQueue();
     } catch (error) {
       if (generation === this.lifecycleGeneration) this.notify('error', 'Could not load BitQuarry', errorMessage(error));
     } finally {
@@ -213,6 +246,8 @@ export class AppState {
     this.lifecycleGeneration += 1;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
+    this.desktopUnsubscribe?.();
+    this.desktopUnsubscribe = undefined;
   };
 
   setFilter = (filter: TorrentFilter) => (this.filter = filter);
@@ -244,6 +279,65 @@ export class AppState {
   openSettings = () => (this.settingsModalOpen = true);
   closeSettings = () => {
     if (!this.settingsSaveBusy) this.settingsModalOpen = false;
+  };
+  openHelp = () => (this.helpModalOpen = true);
+  closeHelp = () => (this.helpModalOpen = false);
+  openExternalAction = async (action: ExternalAction) => {
+    try {
+      await this.bridge.openExternalAction(action);
+    } catch (error) {
+      this.notify('error', 'Could not open page', errorMessage(error));
+    }
+  };
+  checkForUpdates = async () => {
+    if (this.updateCheckBusy) return;
+    this.updateCheckBusy = true;
+    try {
+      const result = await this.bridge.checkForUpdates();
+      if (result.status === 'available') {
+        this.updateInfo = result;
+        this.updateDownloaded = false;
+      } else if (result.status === 'up-to-date') {
+        this.notify('success', 'BitQuarry is up to date', `You are running v${result.currentVersion}.`);
+      } else {
+        this.notify('info', 'Update check already running');
+      }
+    } catch (error) {
+      this.notify('error', 'Could not check for updates', errorMessage(error));
+    } finally {
+      this.updateCheckBusy = false;
+    }
+  };
+  closeUpdate = () => {
+    if (!this.updateDownloadBusy && !this.updateApplyBusy) this.updateInfo = null;
+  };
+  downloadUpdate = async () => {
+    const version = this.updateInfo?.version;
+    if (!version || this.updateDownloadBusy) return;
+    this.updateDownloadBusy = true;
+    try {
+      await this.bridge.downloadUpdate(version);
+      this.updateDownloaded = true;
+    } catch (error) {
+      this.notify('error', 'Could not download update', errorMessage(error));
+    } finally {
+      this.updateDownloadBusy = false;
+    }
+  };
+  applyUpdate = async () => {
+    const version = this.updateInfo?.version;
+    if (!version || !this.updateDownloaded || this.updateApplyBusy) return;
+    this.updateApplyBusy = true;
+    try {
+      await this.bridge.applyUpdate(version);
+    } catch (error) {
+      this.updateApplyBusy = false;
+      this.notify('error', 'Could not install update', errorMessage(error));
+    }
+  };
+  openUpdateDownloads = async () => {
+    await this.openExternalAction('downloads');
+    this.updateInfo = null;
   };
   chooseDownloadFolder = () => this.bridge.chooseDownloadFolder(this.settings.downloads.defaultPath);
   torrentOperation = (id: string) => this.torrentOperations[id];
@@ -282,6 +376,7 @@ export class AppState {
     if (this.previewAddBusy) return;
     this.addPreview = null;
     this.previewPage = null;
+    void this.advanceActivationQueue();
   };
 
   submitAddPreview = async (input: Omit<AddPreviewInput, 'token'>) => {
@@ -299,6 +394,7 @@ export class AppState {
       throw error;
     } finally {
       this.previewAddBusy = false;
+      if (!this.addPreview) void this.advanceActivationQueue();
     }
   };
 
@@ -514,6 +610,57 @@ export class AppState {
     }
   };
 
+  private readonly handleDesktopEvent = (event: DesktopEvent) => {
+    if (event.type === 'open-add-torrent') {
+      void this.addTorrentFile();
+      return;
+    }
+    if (event.type === 'open-settings') {
+      this.openSettings();
+      return;
+    }
+    if (event.type === 'update-available') {
+      this.updateInfo = event.data;
+      this.updateDownloaded = false;
+      return;
+    }
+    if (event.type === 'drag-state') {
+      this.dragActive = event.data.active;
+      this.draggedItemCount = event.data.itemCount;
+      return;
+    }
+    this.activationQueueCount = event.data.pending;
+    if (event.data.rejected > 0) {
+      this.notify(
+        'info',
+        'Some items were not added',
+        `${event.data.rejected} item${event.data.rejected === 1 ? '' : 's'} did not contain a valid .torrent file or magnet link.`
+      );
+    }
+    void this.advanceActivationQueue();
+  };
+
+  private async advanceActivationQueue() {
+    if (this.activationPreviewBusy || this.addPreview || this.magnetModalOpen || this.activationQueueCount <= 0) return;
+    this.activationPreviewBusy = true;
+    try {
+      const result = await this.bridge.takeActivationPreview();
+      this.activationQueueCount = result.pending;
+      if (result.preview) this.openAddPreview(result.preview, this.settings.downloads.defaultPath);
+      else if (result.pending > 0) void this.advanceActivationQueue();
+    } catch (error) {
+      this.notify('error', 'Could not inspect activated torrent', errorMessage(error));
+      try {
+        this.activationQueueCount = await this.bridge.desktopReady();
+      } catch {
+        this.activationQueueCount = 0;
+      }
+    } finally {
+      this.activationPreviewBusy = false;
+      if (!this.addPreview && this.activationQueueCount > 0) void this.advanceActivationQueue();
+    }
+  }
+
   private async executeRetry(torrent: TorrentSummary, reuseExisting: boolean) {
     if (this.torrentOperations[torrent.id]) return;
     this.setTorrentOperation(torrent.id, 'retry');
@@ -548,6 +695,7 @@ export class AppState {
     this.torrents = snapshot.torrents;
     this.aggregate = snapshot.aggregate;
     this.settings = snapshot.settings;
+    this.distribution = snapshot.distribution;
     if (selected && !snapshot.torrents.some((torrent) => torrent.id === selected)) {
       this.selectedTorrentId = snapshot.torrents[0]?.id ?? null;
     }

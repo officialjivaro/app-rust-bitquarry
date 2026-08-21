@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -37,6 +38,8 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Rust tests
         run: cargo test --locked --workspace
+      - name: Installed distribution compiles independently
+        run: cargo check --locked -p bitquarry-desktop --all-targets --no-default-features --features installed-build
       - name: Frontend tests
         working-directory: apps/desktop
         run: pnpm test
@@ -48,7 +51,31 @@ jobs:
         run: pnpm build
       - name: Portable executable
         working-directory: apps/desktop
-        run: pnpm tauri build --no-bundle -- --locked
+        run: pnpm tauri build --no-bundle -- --locked --no-default-features --features portable-build
+      - name: Release scripts parse
+        shell: pwsh
+        run: |
+          $files = @(
+            'scripts/build-portable.ps1',
+            'scripts/build-installer.ps1',
+            'scripts/new-updater-key.ps1',
+            'scripts/sign-update.ps1',
+            'scripts/test-signed-update-fixture.ps1',
+            'scripts/verify-release.ps1',
+            'scripts/test-windows-integration.ps1'
+          )
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path -LiteralPath $file),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              throw "$file contains PowerShell parse errors: $($errors.Message -join '; ')"
+            }
+          }
       - name: Third-party notices
         run: .\scripts\generate-third-party-notices.ps1
       - name: Third-party notices are current

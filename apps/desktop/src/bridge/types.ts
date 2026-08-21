@@ -1,14 +1,19 @@
 import type {
   AddPreview,
+  ActivationPreview,
   AddPreviewInput,
   AppSettings,
   AppSnapshot,
+  DesktopEvent,
+  DownloadedUpdateResult,
   EngineEvent,
+  ExternalAction,
   PreviewFilePage,
   QueueMove,
   RemoveTorrentInput,
   TorrentFilePage,
-  TorrentSummary
+  TorrentSummary,
+  UpdateCheckResult
 } from './dto';
 
 export type BridgeRuntime = 'tauri' | 'browser-mock';
@@ -18,6 +23,13 @@ export interface BitQuarryBridge {
   readonly runtime: BridgeRuntime;
   getSnapshot(): Promise<AppSnapshot>;
   subscribe(listener: (event: EngineEvent) => void): Promise<Unsubscribe>;
+  subscribeDesktop(listener: (event: DesktopEvent) => void): Promise<Unsubscribe>;
+  desktopReady(): Promise<number>;
+  takeActivationPreview(): Promise<ActivationPreview>;
+  openExternalAction(action: ExternalAction): Promise<void>;
+  checkForUpdates(): Promise<UpdateCheckResult>;
+  downloadUpdate(version: string): Promise<DownloadedUpdateResult>;
+  applyUpdate(version: string): Promise<void>;
   chooseTorrentFile(): Promise<string | null>;
   chooseDownloadFolder(defaultPath?: string): Promise<string | null>;
   inspectTorrentFile(path: string): Promise<AddPreview>;

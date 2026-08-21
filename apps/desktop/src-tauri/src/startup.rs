@@ -1,9 +1,11 @@
 use std::error::Error;
+use std::time::Instant;
 
 use bitquarry_engine::{Engine, EngineConfig, TorrentRateLimits};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::instance::StateLock;
+use crate::lifecycle::{LifecycleEvent, WindowState};
 use crate::paths::AppPaths;
 use crate::settings::{AppSettings, SeedingMode};
 use crate::state::DesktopState;
@@ -11,9 +13,19 @@ use crate::state::DesktopState;
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn Error>> {
     let paths = AppPaths::resolve()?;
     paths.prepare()?;
-    let state_lock = StateLock::acquire(&paths.lock_file)?;
+    let state_lock = match StateLock::acquire(&paths.lock_file) {
+        Ok(lock) => lock,
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            // The single-instance plugin has already forwarded this launch to
+            // the primary process. Tauri treats setup errors as panics, so an
+            // expected duplicate must leave before engine initialization.
+            std::process::exit(0);
+        }
+        Err(error) => return Err(error.into()),
+    };
     crate::logging::initialize(&paths.logs_dir)?;
     tracing::info!("BitQuarry desktop startup began");
+    let startup_started = Instant::now();
 
     let settings = crate::settings::load_or_create(
         &paths.settings_file,
@@ -29,11 +41,46 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn Error>> {
     };
     config.max_active_downloads = usize::from(settings.queue.max_active_downloads);
     config.max_active_seeds = usize::from(settings.queue.max_active_seeds);
+    let engine_started = Instant::now();
     let engine = tauri::async_runtime::block_on(Engine::start(config))?;
+    tracing::info!(
+        elapsed_ms = engine_started.elapsed().as_millis(),
+        "download engine startup completed"
+    );
     let handle = engine.handle();
     let webview_dir = paths.webview_dir.clone();
-    app.manage(DesktopState::new(engine, settings, paths, state_lock));
+    let arguments: Vec<String> = std::env::args().collect();
+    let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    let autostart_launch = arguments
+        .iter()
+        .any(|argument| argument.eq_ignore_ascii_case("--autostart"));
+    let update_verification_launch = arguments
+        .iter()
+        .any(|argument| argument.eq_ignore_ascii_case("--verify-signed-update"));
+    let start_hidden = autostart_launch && settings.desktop.start_minimized;
+    let desktop_state = DesktopState::new(
+        engine,
+        settings,
+        paths,
+        state_lock,
+        if start_hidden {
+            WindowState::Hidden
+        } else {
+            WindowState::Visible
+        },
+    );
+    let activation_summary = desktop_state.enqueue_activation_arguments(&arguments, &cwd);
+    if start_hidden && activation_summary.accepted > 0 {
+        let _ = desktop_state.transition_lifecycle(LifecycleEvent::ActivationRequested);
+    }
+    app.manage(desktop_state);
     crate::events::forward(app.handle().clone(), handle);
+
+    if update_verification_launch {
+        run_signed_update_verification(app.handle().clone());
+        tracing::info!("signed updater verification launch began");
+        return Ok(());
+    }
 
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("BitQuarry")
@@ -44,10 +91,60 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn Error>> {
         .visible(false)
         .data_directory(webview_dir)
         .build()?;
-    window.show()?;
-    window.set_focus()?;
-    tracing::info!("BitQuarry desktop startup completed");
+    crate::tray::create(app.handle())?;
+    crate::autostart::reconcile(
+        app.handle(),
+        app.state::<DesktopState>()
+            .settings()
+            .desktop
+            .start_with_windows,
+    );
+    if !start_hidden || activation_summary.accepted > 0 {
+        window.show()?;
+        window.set_focus()?;
+    }
+    crate::events::emit_activation_summary(app.handle(), activation_summary);
+    tracing::info!(
+        elapsed_ms = startup_started.elapsed().as_millis(),
+        "BitQuarry desktop startup completed"
+    );
     Ok(())
+}
+
+fn run_signed_update_verification(app: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let result = async {
+            let check = app
+                .state::<DesktopState>()
+                .check_updates(&app, true)
+                .await?;
+            if check.status != crate::updates::UpdateCheckStatus::Available {
+                return Err(crate::updates::UpdateServiceError::NoPendingUpdate);
+            }
+            let version = check
+                .version
+                .ok_or(crate::updates::UpdateServiceError::InvalidFeed)?;
+            app.state::<DesktopState>()
+                .download_update(&version)
+                .await?;
+            Ok::<_, crate::updates::UpdateServiceError>(())
+        }
+        .await;
+        let exit_code = if result.is_ok() { 0 } else { 1 };
+        match result {
+            Ok(()) => tracing::info!("signed updater verification succeeded"),
+            Err(error) => tracing::error!(
+                error = %crate::privacy::redact_for_log(&error.to_string()),
+                "signed updater verification failed"
+            ),
+        }
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            app.state::<DesktopState>().shutdown(),
+        )
+        .await;
+        std::process::exit(exit_code);
+    });
 }
 
 pub fn show_startup_error(error: &dyn Error) {
