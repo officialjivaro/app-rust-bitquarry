@@ -9,3 +9,21 @@
 *.log
 .DS_Store
 Thumbs.db
+
+# Local secrets and signing credentials
+.env
+.env.*
+!.env.example
+.envrc
+.secrets/
+secrets/
+credentials.json
+service-account*.json
+*.pem
+*.key
+*.pfx
+*.p12
+*.jks
+*.keystore
+*.dpapi
+RECOVERY-PASSWORD*.txt
