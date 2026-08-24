@@ -1,17 +1,22 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
 use bitquarry_engine::{EngineRuntimeSettings, SeedingPolicy, TorrentRateLimits};
 
-pub const SETTINGS_VERSION: u32 = 2;
+pub const SETTINGS_VERSION: u32 = 3;
 pub const DEFAULT_UPLOAD_LIMIT_KBPS: u32 = 100;
 pub const DEFAULT_MAX_ACTIVE_DOWNLOADS: u16 = 3;
 pub const DEFAULT_MAX_ACTIVE_SEEDS: u16 = 5;
 const MAX_RATE_LIMIT_KBPS: u32 = 34_000_000;
 const MAX_QUEUE_LIMIT: u16 = 1_000;
+const MIN_LISTEN_PORT: u16 = 1_024;
+const MAX_PEER_LIMIT: u16 = 5_000;
+pub const DEFAULT_PEERS_PER_TORRENT: u16 = 80;
+pub const DEFAULT_TOTAL_PEERS: u16 = 200;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +38,8 @@ pub struct AppSettings {
     pub notifications: NotificationSettings,
     #[serde(default)]
     pub updates: UpdateSettings,
+    #[serde(default)]
+    pub network: NetworkSettings,
 }
 
 impl AppSettings {
@@ -49,6 +56,7 @@ impl AppSettings {
             desktop: DesktopSettings::default(),
             notifications: NotificationSettings::default(),
             updates: UpdateSettings::default(),
+            network: NetworkSettings::default(),
         }
     }
 
@@ -88,6 +96,7 @@ impl AppSettings {
                 "the seeding time limit must be between 1 minute and 1 year".into(),
             ));
         }
+        self.network.validate()?;
         Ok(())
     }
 
@@ -257,6 +266,231 @@ impl Default for UpdateSettings {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkSettings {
+    pub incoming_connections: bool,
+    pub listen_port: u16,
+    pub dht: bool,
+    pub pex: bool,
+    pub lsd: bool,
+    pub upnp: bool,
+    pub nat_pmp: bool,
+    pub peer_limit_per_torrent: u16,
+    pub peer_limit_total: u16,
+    #[serde(default)]
+    pub proxy: ProxySettings,
+    #[serde(default)]
+    pub blocklist: BlocklistSettings,
+}
+
+impl Default for NetworkSettings {
+    fn default() -> Self {
+        Self {
+            incoming_connections: true,
+            listen_port: random_listen_port(),
+            dht: true,
+            pex: true,
+            lsd: false,
+            upnp: false,
+            nat_pmp: false,
+            peer_limit_per_torrent: DEFAULT_PEERS_PER_TORRENT,
+            peer_limit_total: DEFAULT_TOTAL_PEERS,
+            proxy: ProxySettings::default(),
+            blocklist: BlocklistSettings::default(),
+        }
+    }
+}
+
+impl NetworkSettings {
+    fn validate(&self) -> Result<(), SettingsError> {
+        if self.listen_port < MIN_LISTEN_PORT {
+            return Err(SettingsError::Invalid(format!(
+                "the listen port must be between {MIN_LISTEN_PORT} and {}",
+                u16::MAX
+            )));
+        }
+        if self.peer_limit_per_torrent == 0 || self.peer_limit_per_torrent > MAX_PEER_LIMIT {
+            return Err(SettingsError::Invalid(format!(
+                "the per-torrent peer limit must be between 1 and {MAX_PEER_LIMIT}"
+            )));
+        }
+        if self.peer_limit_total < self.peer_limit_per_torrent
+            || self.peer_limit_total > MAX_PEER_LIMIT
+        {
+            return Err(SettingsError::Invalid(format!(
+                "the total peer limit must be between the per-torrent limit and {MAX_PEER_LIMIT}"
+            )));
+        }
+        self.proxy.validate()?;
+        self.blocklist.validate()?;
+        Ok(())
+    }
+
+    pub fn effective(
+        &self,
+        password: Option<&str>,
+    ) -> Result<EffectiveNetworkSettings, SettingsError> {
+        self.validate()?;
+        let strict_proxy = self.proxy.enabled && self.proxy.strict;
+        Ok(EffectiveNetworkSettings {
+            incoming_connections: self.incoming_connections && !strict_proxy,
+            listen_port: self.listen_port,
+            dht: self.dht && !strict_proxy,
+            pex: self.pex,
+            lsd: self.lsd && !strict_proxy,
+            upnp: self.upnp && self.incoming_connections && !strict_proxy,
+            nat_pmp: self.nat_pmp && self.incoming_connections && !strict_proxy,
+            udp_trackers: !strict_proxy,
+            peer_limit_per_torrent: usize::from(self.peer_limit_per_torrent),
+            peer_limit_total: usize::from(self.peer_limit_total),
+            proxy_url: self.proxy.url(password)?,
+            strict_proxy,
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxySettings {
+    pub enabled: bool,
+    pub strict: bool,
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+}
+
+impl Default for ProxySettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            strict: true,
+            host: String::new(),
+            port: 1080,
+            username: String::new(),
+        }
+    }
+}
+
+impl ProxySettings {
+    fn validate(&self) -> Result<(), SettingsError> {
+        if self.host.len() > 253
+            || self.username.len() > 255
+            || self.host.chars().any(char::is_control)
+            || self.username.chars().any(char::is_control)
+        {
+            return Err(SettingsError::Invalid(
+                "proxy host or username is too long or contains control characters".into(),
+            ));
+        }
+        if self.enabled && (self.host.trim().is_empty() || self.port == 0) {
+            return Err(SettingsError::Invalid(
+                "an enabled proxy requires a host and port".into(),
+            ));
+        }
+        if self.enabled {
+            let _ = self.url(None)?;
+        }
+        Ok(())
+    }
+
+    fn url(&self, password: Option<&str>) -> Result<Option<String>, SettingsError> {
+        if !self.enabled {
+            return Ok(None);
+        }
+        let mut url = url::Url::parse("socks5h://127.0.0.1:1080")
+            .map_err(|error| SettingsError::Invalid(format!("proxy URL failed: {error}")))?;
+        url.set_host(Some(self.host.trim())).map_err(|_| {
+            SettingsError::Invalid("the proxy host is not a valid hostname or IP address".into())
+        })?;
+        url.set_port(Some(self.port))
+            .map_err(|_| SettingsError::Invalid("the proxy port is invalid".into()))?;
+        if !self.username.is_empty() || password.is_some() {
+            url.set_username(&self.username)
+                .map_err(|_| SettingsError::Invalid("the proxy username is invalid".into()))?;
+            url.set_password(password)
+                .map_err(|_| SettingsError::Invalid("the proxy password is invalid".into()))?;
+        }
+        Ok(Some(url.into()))
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlocklistSettings {
+    pub enabled: bool,
+    pub source: String,
+}
+
+impl BlocklistSettings {
+    fn validate(&self) -> Result<(), SettingsError> {
+        if self.source.len() > 2_048 || self.source.chars().any(char::is_control) {
+            return Err(SettingsError::Invalid(
+                "the blocklist source is too long or contains control characters".into(),
+            ));
+        }
+        if !self.enabled {
+            return Ok(());
+        }
+        let source = self.source.trim();
+        if source.is_empty() {
+            return Err(SettingsError::Invalid(
+                "an enabled blocklist requires a local path or HTTPS URL".into(),
+            ));
+        }
+        if Path::new(source).is_absolute() {
+            return Ok(());
+        }
+        let url = url::Url::parse(source)
+            .map_err(|_| SettingsError::Invalid("the blocklist source is invalid".into()))?;
+        if url.scheme() != "https"
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.query().is_some()
+            || url.fragment().is_some()
+        {
+            return Err(SettingsError::Invalid(
+                "remote blocklists must use a credential-free HTTPS URL without a query or fragment"
+                    .into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Effective startup-only network policy. Deliberately does not implement
+/// `Debug` or serialization because `proxy_url` may contain a password.
+#[derive(Clone, PartialEq, Eq)]
+pub struct EffectiveNetworkSettings {
+    pub incoming_connections: bool,
+    pub listen_port: u16,
+    pub dht: bool,
+    pub pex: bool,
+    pub lsd: bool,
+    pub upnp: bool,
+    pub nat_pmp: bool,
+    pub udp_trackers: bool,
+    pub peer_limit_per_torrent: usize,
+    pub peer_limit_total: usize,
+    pub proxy_url: Option<String>,
+    pub strict_proxy: bool,
+}
+
+fn random_listen_port() -> u16 {
+    const FIRST_DYNAMIC_PORT: u16 = 49_152;
+    const DYNAMIC_PORT_COUNT: u16 = u16::MAX - FIRST_DYNAMIC_PORT + 1;
+    let mut random = [0_u8; 2];
+    if getrandom::fill(&mut random).is_ok() {
+        return FIRST_DYNAMIC_PORT + u16::from_le_bytes(random) % DYNAMIC_PORT_COUNT;
+    }
+    let fallback = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.subsec_nanos())
+        .unwrap_or_default()
+        ^ std::process::id();
+    FIRST_DYNAMIC_PORT + (fallback as u16) % DYNAMIC_PORT_COUNT
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum SettingsError {
     #[error("settings I/O failed: {0}")]
@@ -291,7 +525,7 @@ fn decode_and_migrate(bytes: &[u8], defaults: &AppSettings) -> Result<AppSetting
         Some(version) if version == u64::from(SETTINGS_VERSION) => {
             Ok(serde_json::from_value(value)?)
         }
-        Some(1) => {
+        Some(1 | 2) => {
             value["version"] = serde_json::Value::from(SETTINGS_VERSION);
             Ok(serde_json::from_value(value)?)
         }
@@ -489,6 +723,76 @@ mod tests {
         assert!(migrated.notifications.enabled);
         assert!(!migrated.notifications.hide_torrent_names);
         assert!(migrated.updates.automatic_checks);
+    }
+
+    #[test]
+    fn version_two_settings_gain_v05_network_defaults() {
+        let temp = tempdir().expect("tempdir");
+        let path = temp.path().join("settings.json");
+        let downloads = temp.path().join("downloads");
+        let value = serde_json::json!({
+            "version": 2,
+            "downloads": { "defaultPath": downloads },
+            "bandwidth": { "downloadLimitKbps": null, "uploadLimitKbps": 100 },
+            "queue": { "maxActiveDownloads": 3, "maxActiveSeeds": 5 },
+            "seeding": { "mode": "unlimited", "ratioLimit": 2.0, "timeLimitMinutes": 60 },
+            "appearance": { "theme": "dark" },
+            "desktop": { "closeBehavior": "tray", "startWithWindows": false, "startMinimized": true },
+            "notifications": { "enabled": true, "hideTorrentNames": false },
+            "updates": { "automaticChecks": true }
+        });
+        fs::write(&path, serde_json::to_vec(&value).expect("encode v2")).expect("write v2");
+
+        let migrated =
+            load_or_create(&path, AppSettings::defaults(downloads.clone())).expect("migrate v2");
+
+        assert_eq!(migrated.version, SETTINGS_VERSION);
+        assert_eq!(migrated.downloads.default_path, downloads);
+        assert!(migrated.network.incoming_connections);
+        assert!(migrated.network.dht);
+        assert!(migrated.network.pex);
+        assert!(!migrated.network.lsd);
+        assert_eq!(migrated.network.peer_limit_per_torrent, 80);
+        assert_eq!(migrated.network.peer_limit_total, 200);
+        assert!((49152..=65535).contains(&migrated.network.listen_port));
+    }
+
+    #[test]
+    fn strict_proxy_is_fail_closed_and_settings_never_serialize_a_password() {
+        let mut settings =
+            AppSettings::defaults(PathBuf::from(r"C:\Users\Casey\Jivaro\BitQuarry\downloads"));
+        settings.network.lsd = true;
+        settings.network.upnp = true;
+        settings.network.nat_pmp = true;
+        settings.network.proxy.enabled = true;
+        settings.network.proxy.strict = true;
+        settings.network.proxy.host = "proxy.example".into();
+        settings.network.proxy.username = "casey".into();
+
+        let effective = settings
+            .network
+            .effective(Some("fixture secret"))
+            .expect("effective network");
+
+        assert!(effective.strict_proxy);
+        assert!(!effective.incoming_connections);
+        assert!(!effective.dht);
+        assert!(!effective.lsd);
+        assert!(!effective.upnp);
+        assert!(!effective.nat_pmp);
+        assert!(!effective.udp_trackers);
+        assert!(effective.pex);
+        let proxy_url = effective.proxy_url.as_deref().expect("proxy URL");
+        let parsed = url::Url::parse(proxy_url).expect("parse effective proxy URL");
+        assert_eq!(parsed.scheme(), "socks5h");
+        assert_eq!(parsed.host_str(), Some("proxy.example"));
+        assert_eq!(parsed.port(), Some(1080));
+        assert_eq!(parsed.username(), "casey");
+        assert!(parsed.password().is_some());
+
+        let persisted = serde_json::to_string(&settings).expect("serialize settings");
+        assert!(!persisted.to_ascii_lowercase().contains("password"));
+        assert!(!persisted.contains("fixture secret"));
     }
 
     #[test]

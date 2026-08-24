@@ -1,11 +1,41 @@
 import { vi } from 'vitest';
 
 import { createMockBridge } from '../bridge/mock';
-import type { BitQuarryBridge, EngineEvent, TorrentFilePage } from '../bridge';
+import type { BitQuarryBridge, EngineEvent, NetworkSettings, NetworkStatus, TorrentFilePage } from '../bridge';
 import { torrentFixture } from '../test/fixtures';
 import { AppState } from './app-state.svelte';
 
 beforeEach(() => window.localStorage.clear());
+
+const networkSettings: NetworkSettings = {
+  incomingConnections: true,
+  listenPort: 52143,
+  dht: true,
+  pex: true,
+  lsd: false,
+  upnp: false,
+  natPmp: false,
+  peerLimitPerTorrent: 80,
+  peerLimitTotal: 200,
+  proxy: { enabled: false, strict: true, host: '', port: 1080, username: '' },
+  blocklist: { enabled: false, source: '' }
+};
+const networkStatus: NetworkStatus = {
+  restartRequired: false,
+  proxyPasswordSaved: false,
+  strictProxyActive: false,
+  incomingConnectionsActive: true,
+  listenPort: 52143,
+  dhtActive: true,
+  pexActive: true,
+  lsdActive: false,
+  udpTrackersActive: true,
+  blocklist: { state: 'disabled', entries: 0, message: '' },
+  portMapping: {
+    upnp: { state: 'disabled', message: '' },
+    natPmp: { state: 'disabled', message: '' }
+  }
+};
 
 test('loads the queue and derives filter counts', async () => {
   const state = new AppState(createMockBridge());
@@ -95,9 +125,10 @@ test('ignores an older snapshot delivered after a newer one', async () => {
       revision: 5,
       torrents: [],
       aggregate: { downloadSpeedBps: 0, uploadSpeedBps: 0, peersConnected: 0, activeTorrents: 0 },
+      network: networkStatus,
       distribution: 'portable' as const,
       settings: {
-        version: 2,
+        version: 3,
         downloads: { defaultPath: 'C:\\Downloads' },
         bandwidth: { downloadLimitKbps: null, uploadLimitKbps: 100 },
         queue: { maxActiveDownloads: 3, maxActiveSeeds: 5 },
@@ -105,7 +136,8 @@ test('ignores an older snapshot delivered after a newer one', async () => {
         appearance: { theme: 'dark' as const },
         desktop: { closeBehavior: 'tray' as const, startWithWindows: false, startMinimized: true },
         notifications: { enabled: true, hideTorrentNames: false },
-        updates: { automaticChecks: true }
+        updates: { automaticChecks: true },
+        network: networkSettings
       }
     })),
     subscribe: vi.fn(async (listener) => {
@@ -121,9 +153,10 @@ test('ignores an older snapshot delivered after a newer one', async () => {
       revision: 4,
       torrents: [],
       aggregate: { downloadSpeedBps: 99, uploadSpeedBps: 0, peersConnected: 0, activeTorrents: 1 },
+      network: networkStatus,
       distribution: 'portable',
       settings: {
-        version: 2,
+        version: 3,
         downloads: { defaultPath: 'D:\\Wrong' },
         bandwidth: { downloadLimitKbps: null, uploadLimitKbps: 100 },
         queue: { maxActiveDownloads: 3, maxActiveSeeds: 5 },
@@ -131,7 +164,8 @@ test('ignores an older snapshot delivered after a newer one', async () => {
         appearance: { theme: 'dark' },
         desktop: { closeBehavior: 'tray', startWithWindows: false, startMinimized: true },
         notifications: { enabled: true, hideTorrentNames: false },
-        updates: { automaticChecks: true }
+        updates: { automaticChecks: true },
+        network: networkSettings
       }
     }
   }));
@@ -148,6 +182,19 @@ test('persists theme changes and updates the document', () => {
   expect(window.localStorage.getItem('bitquarry-theme')).toBe('light');
   expect(document.documentElement.dataset.theme).toBe('light');
   expect(document.documentElement.style.colorScheme).toBe('light');
+  state.destroy();
+});
+
+test('stores only proxy credential status in frontend state', async () => {
+  const state = new AppState(createMockBridge());
+  await state.initialize();
+  expect(JSON.stringify(state.settings)).not.toContain('password');
+  await state.manageProxyPassword();
+  expect(state.network.proxyPasswordSaved).toBe(true);
+  expect(state.network.restartRequired).toBe(true);
+  expect(JSON.stringify(state.settings)).not.toContain('password');
+  await state.clearProxyPassword();
+  expect(state.network.proxyPasswordSaved).toBe(false);
   state.destroy();
 });
 
@@ -237,8 +284,8 @@ test('requires separate download and install actions for an installed update', a
   const base = createMockBridge();
   const checkForUpdates = vi.fn(async () => ({
     status: 'available' as const,
-    currentVersion: '0.4.0',
-    version: '0.4.0',
+    currentVersion: '0.5.0',
+    version: '0.5.0',
     notes: 'Fixture release notes',
     action: 'install' as const
   }));
@@ -247,16 +294,16 @@ test('requires separate download and install actions for an installed update', a
   const state = new AppState({ ...base, checkForUpdates, downloadUpdate, applyUpdate });
 
   await state.checkForUpdates();
-  expect(state.updateInfo?.version).toBe('0.4.0');
+  expect(state.updateInfo?.version).toBe('0.5.0');
   expect(state.updateDownloaded).toBe(false);
   expect(applyUpdate).not.toHaveBeenCalled();
 
   await state.downloadUpdate();
-  expect(downloadUpdate).toHaveBeenCalledWith('0.4.0');
+  expect(downloadUpdate).toHaveBeenCalledWith('0.5.0');
   expect(state.updateDownloaded).toBe(true);
   expect(applyUpdate).not.toHaveBeenCalled();
 
   await state.applyUpdate();
-  expect(applyUpdate).toHaveBeenCalledWith('0.4.0');
+  expect(applyUpdate).toHaveBeenCalledWith('0.5.0');
   state.destroy();
 });

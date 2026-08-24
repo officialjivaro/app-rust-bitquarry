@@ -13,6 +13,7 @@ pub struct AppPaths {
     pub downloads_dir: PathBuf,
     pub state_dir: PathBuf,
     pub update_state_file: PathBuf,
+    pub blocklist_cache_file: PathBuf,
     pub engine_state_dir: PathBuf,
     pub metainfo_dir: PathBuf,
     pub logs_dir: PathBuf,
@@ -45,6 +46,7 @@ impl AppPaths {
         let metainfo_dir = data_dir.join("metainfo");
         let logs_dir = data_dir.join("logs");
         let cache_dir = data_dir.join("cache");
+        let blocklist_cache_file = cache_dir.join("blocklist").join("last-good.txt");
         let webview_dir = cache_dir.join("webview");
         let lock_file = state_dir.join("BitQuarry.lock");
         Ok(Self {
@@ -54,6 +56,7 @@ impl AppPaths {
             downloads_dir,
             state_dir,
             update_state_file,
+            blocklist_cache_file,
             engine_state_dir,
             metainfo_dir,
             logs_dir,
@@ -120,6 +123,10 @@ mod tests {
         assert_eq!(
             paths.update_state_file,
             paths.state_dir.join("update-state.json")
+        );
+        assert_eq!(
+            paths.blocklist_cache_file,
+            paths.cache_dir.join("blocklist").join("last-good.txt")
         );
         assert_eq!(paths.metainfo_dir, paths.data_dir.join("metainfo"));
         assert_eq!(paths.webview_dir, paths.cache_dir.join("webview"));

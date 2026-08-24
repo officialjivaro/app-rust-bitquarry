@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "0.4.0",
+    [string]$Version = "0.5.0",
     [switch]$SkipBuild,
     [switch]$RequireSignature,
     [string]$ReleaseNotes = "A new BitQuarry release is available.",
@@ -39,7 +39,12 @@ function Assert-RegularPath {
 
 $repositoryRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $desktopDirectory = Join-Path $repositoryRoot "apps\desktop"
-$bundleDirectory = Join-Path $repositoryRoot "target\release\bundle\nsis"
+$targetDirectory = if ([string]::IsNullOrWhiteSpace($env:CARGO_TARGET_DIR)) {
+    Join-Path $repositoryRoot "target"
+} else {
+    [System.IO.Path]::GetFullPath($env:CARGO_TARGET_DIR)
+}
+$bundleDirectory = Join-Path $targetDirectory "release\bundle\nsis"
 $distDirectory = Join-Path $repositoryRoot "dist"
 $artifactName = "BitQuarry-v$Version-windows-x64-setup.exe"
 $artifactPath = Join-Path $distDirectory $artifactName

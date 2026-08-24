@@ -13,6 +13,7 @@ import {
   type EngineAlert,
   type EngineEvent,
   type ExternalAction,
+  type NetworkStatus,
   type PreviewFilePage,
   type QueueMove,
   type Theme,
@@ -53,7 +54,7 @@ const EMPTY_AGGREGATE: AggregateStats = {
   activeTorrents: 0
 };
 const EMPTY_SETTINGS: AppSettings = {
-  version: 2,
+  version: 3,
   downloads: { defaultPath: '' },
   bandwidth: { downloadLimitKbps: null, uploadLimitKbps: 100 },
   queue: { maxActiveDownloads: 3, maxActiveSeeds: 5 },
@@ -61,7 +62,36 @@ const EMPTY_SETTINGS: AppSettings = {
   appearance: { theme: 'dark' },
   desktop: { closeBehavior: 'tray', startWithWindows: false, startMinimized: true },
   notifications: { enabled: true, hideTorrentNames: false },
-  updates: { automaticChecks: true }
+  updates: { automaticChecks: true },
+  network: {
+    incomingConnections: true,
+    listenPort: 49152,
+    dht: true,
+    pex: true,
+    lsd: false,
+    upnp: false,
+    natPmp: false,
+    peerLimitPerTorrent: 80,
+    peerLimitTotal: 200,
+    proxy: { enabled: false, strict: true, host: '', port: 1080, username: '' },
+    blocklist: { enabled: false, source: '' }
+  }
+};
+const EMPTY_NETWORK_STATUS: NetworkStatus = {
+  restartRequired: false,
+  proxyPasswordSaved: false,
+  strictProxyActive: false,
+  incomingConnectionsActive: true,
+  listenPort: 49152,
+  dhtActive: true,
+  pexActive: true,
+  lsdActive: false,
+  udpTrackersActive: true,
+  blocklist: { state: 'disabled', entries: 0, message: '' },
+  portMapping: {
+    upnp: { state: 'disabled', message: '' },
+    natPmp: { state: 'disabled', message: '' }
+  }
 };
 
 function preferredTheme(): Theme {
@@ -104,6 +134,7 @@ export class AppState {
   torrents = $state<TorrentSummary[]>([]);
   aggregate = $state<AggregateStats>({ ...EMPTY_AGGREGATE });
   settings = $state<AppSettings>(structuredClone(EMPTY_SETTINGS));
+  network = $state<NetworkStatus>(structuredClone(EMPTY_NETWORK_STATUS));
   distribution = $state<DistributionKind>('portable');
   selectedTorrentId = $state<string | null>(null);
   filter = $state<TorrentFilter>('all');
@@ -114,6 +145,7 @@ export class AppState {
   magnetSubmitBusy = $state(false);
   previewAddBusy = $state(false);
   settingsSaveBusy = $state(false);
+  proxyCredentialBusy = $state(false);
   magnetModalOpen = $state(false);
   settingsModalOpen = $state(false);
   helpModalOpen = $state(false);
@@ -449,6 +481,36 @@ export class AppState {
     }
   };
 
+  manageProxyPassword = async () => {
+    if (this.proxyCredentialBusy) return;
+    this.proxyCredentialBusy = true;
+    try {
+      const result = await this.bridge.manageProxyPassword();
+      this.network.proxyPasswordSaved = result.saved;
+      this.network.restartRequired = result.restartRequired;
+      if (!result.cancelled) this.notify('success', result.saved ? 'Proxy password saved' : 'Proxy password cleared');
+    } catch (error) {
+      this.notify('error', 'Could not update proxy password', errorMessage(error));
+    } finally {
+      this.proxyCredentialBusy = false;
+    }
+  };
+
+  clearProxyPassword = async () => {
+    if (this.proxyCredentialBusy) return;
+    this.proxyCredentialBusy = true;
+    try {
+      const result = await this.bridge.clearProxyPassword();
+      this.network.proxyPasswordSaved = result.saved;
+      this.network.restartRequired = result.restartRequired;
+      this.notify('success', 'Proxy password cleared');
+    } catch (error) {
+      this.notify('error', 'Could not clear proxy password', errorMessage(error));
+    } finally {
+      this.proxyCredentialBusy = false;
+    }
+  };
+
   toggleTorrent = async (torrent: TorrentSummary) => {
     if (this.torrentOperations[torrent.id] || !['paused', 'checking', 'downloading', 'seeding'].includes(torrent.status)) return;
     const operation: TorrentOperation = torrent.status === 'paused' ? 'resume' : 'pause';
@@ -695,6 +757,7 @@ export class AppState {
     this.torrents = snapshot.torrents;
     this.aggregate = snapshot.aggregate;
     this.settings = snapshot.settings;
+    this.network = snapshot.network;
     this.distribution = snapshot.distribution;
     if (selected && !snapshot.torrents.some((torrent) => torrent.id === selected)) {
       this.selectedTorrentId = snapshot.torrents[0]?.id ?? null;

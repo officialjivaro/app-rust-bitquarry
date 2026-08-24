@@ -70,6 +70,8 @@ pub enum UpdateServiceError {
     NoPendingUpdate,
     #[error("this update action is not supported by the portable build")]
     PortableInstall,
+    #[error("updates are disabled while strict proxy mode is active")]
+    NetworkPolicy,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]

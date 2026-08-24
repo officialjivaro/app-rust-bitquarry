@@ -14,9 +14,10 @@ use std::collections::HashMap;
 use bitquarry_protocol::{MagnetPeer, Metainfo};
 use librqbit::api::{Api, TorrentIdOrHash};
 use librqbit::{
-    AddTorrent, AddTorrentOptions, AddTorrentResponse, ManagedTorrent, Session, SessionOptions,
-    SessionPersistenceConfig, TorrentMetaV1Info, TorrentStatsState, dht::PersistentDhtConfig,
-    limits::LimitsConfig, torrent_from_bytes,
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, DhtSessionConfig,
+    ListenerMode, ListenerOptions, ManagedTorrent, Session, SessionOptions,
+    SessionPersistenceConfig, TorrentStatsState, ValidatedTorrentMetaV1Info,
+    dht::DhtPersistenceConfig, limits::LimitsConfig, torrent_from_bytes,
 };
 use tokio::task::JoinSet;
 
@@ -326,6 +327,7 @@ pub(crate) enum BackendAddError {
 pub(crate) struct RqbitBackend {
     session: Arc<Session>,
     api: Api,
+    resolve_peer_hostnames: bool,
 }
 
 const DHT_STATE_FILENAME: &str = "dht.json";
@@ -336,12 +338,17 @@ fn persistent_dht_state_path(config: &EngineConfig) -> Option<PathBuf> {
 }
 
 fn session_options(config: &EngineConfig) -> SessionOptions {
+    let listen_port = config.listen_port;
     SessionOptions {
-        disable_dht: !config.enable_dht,
-        disable_dht_persistence: !config.resume_on_start,
-        dht_config: persistent_dht_state_path(config).map(|config_filename| PersistentDhtConfig {
-            dump_interval: None,
-            config_filename: Some(config_filename),
+        dht: config.enable_dht.then(|| DhtSessionConfig {
+            port: listen_port,
+            persistence: persistent_dht_state_path(config).map(|config_filename| {
+                DhtPersistenceConfig {
+                    dump_interval: None,
+                    config_filename: Some(config_filename),
+                }
+            }),
+            ..DhtSessionConfig::default()
         }),
         fastresume: config.resume_on_start,
         persistence: config
@@ -349,12 +356,27 @@ fn session_options(config: &EngineConfig) -> SessionOptions {
             .then(|| SessionPersistenceConfig::Json {
                 folder: Some(config.state_dir.join("session")),
             }),
-        listen_port_range: config.listen_port_range.clone(),
-        // BitQuarry v0.4 intentionally has no UPnP surface. librqbit's
-        // upstream dependency is patched to a fail-closed stub as defense
-        // in depth because upstream does not feature-gate it.
-        enable_upnp_port_forwarding: false,
+        listen: listen_port.map(|port| ListenerOptions {
+            mode: ListenerMode::TcpOnly,
+            listen_addr: ([0, 0, 0, 0], port).into(),
+            announce_port: Some(port),
+            enable_upnp_port_forwarding: false,
+            ipv4_only: true,
+            ..ListenerOptions::default()
+        }),
         ratelimits: limits_config(config.global_rate_limits),
+        connect: Some(ConnectionOptions {
+            proxy_url: config.socks_proxy_url.clone(),
+            enable_tcp: config.socks_proxy_url.is_none(),
+            ..ConnectionOptions::default()
+        }),
+        disable_local_service_discovery: !config.enable_lsd,
+        disable_pex: !config.enable_pex,
+        disable_udp_trackers: config.disable_udp_trackers,
+        blocklist_url: config.blocklist_url.clone(),
+        peer_limit: Some(config.peer_limit_per_torrent),
+        total_peer_limit: Some(config.peer_limit_total),
+        client_name_and_version: Some(format!("BitQuarry {}", env!("CARGO_PKG_VERSION"))),
         ..SessionOptions::default()
     }
 }
@@ -435,7 +457,11 @@ impl RqbitBackend {
         )
         .await?;
         let api = Api::new(session.clone(), None);
-        Ok(Self { session, api })
+        Ok(Self {
+            session,
+            api,
+            resolve_peer_hostnames: config.socks_proxy_url.is_none(),
+        })
     }
 
     fn existing(&self) -> Result<Vec<BackendDownload>, String> {
@@ -457,7 +483,8 @@ impl RqbitBackend {
                 let magnet = bitquarry_protocol::Magnet::parse(&uri)
                     .map_err(|error| format!("invalid magnet URI: {error}"))?;
                 let magnet_trackers = magnet.trackers.clone();
-                let initial_peers = resolve_initial_peers(&magnet.peers).await;
+                let initial_peers =
+                    resolve_initial_peers(&magnet.peers, self.resolve_peer_hostnames).await;
                 let response = self
                     .session
                     .add_torrent(
@@ -515,7 +542,8 @@ impl RqbitBackend {
                 BackendAddError::Other("download directory is not valid Unicode".into())
             })?
             .to_owned();
-        let mut initial_peers = resolve_initial_peers(&prepared.initial_peers).await;
+        let mut initial_peers =
+            resolve_initial_peers(&prepared.initial_peers, self.resolve_peer_hostnames).await;
 
         let inspected = if let DownloadSource::Magnet(uri) = &prepared.source {
             let response = self
@@ -819,7 +847,7 @@ fn kbps_to_bytes_per_second(rate_kbps: Option<u32>) -> Option<NonZeroU32> {
 }
 
 fn validate_listed_consistency<BufType: AsRef<[u8]>>(
-    info: &TorrentMetaV1Info<BufType>,
+    info: &ValidatedTorrentMetaV1Info<BufType>,
     inspected: &InspectedTorrent,
 ) -> Result<(), BackendAddError> {
     let (files, total) = files_from_info(info)?;
@@ -838,14 +866,20 @@ fn validate_listed_consistency<BufType: AsRef<[u8]>>(
 pub(crate) fn inspect_torrent(bytes: &[u8]) -> Result<InspectedTorrent, String> {
     let metainfo = Metainfo::from_bytes(bytes)
         .map_err(|error| format!("BitQuarry metainfo validation failed: {error}"))?;
-    let torrent = torrent_from_bytes::<librqbit::ByteBufOwned>(bytes)
+    let torrent = torrent_from_bytes(bytes)
         .map_err(|error| format!("invalid .torrent metadata: {error:#}"))?;
-    let name = torrent_name(&torrent.info)?;
+    let rqbit_hash = torrent.info_hash.as_string();
+    let info = torrent
+        .info
+        .data
+        .validate()
+        .map_err(|error| format!("invalid .torrent info: {error:#}"))?;
+    let name = torrent_name(&info)?;
     validate_relative_components(std::slice::from_ref(&name)).map_err(backend_add_error_message)?;
-    let (files, total_bytes) = files_from_info(&torrent.info).map_err(backend_add_error_message)?;
+    let (files, total_bytes) = files_from_info(&info).map_err(backend_add_error_message)?;
     let protocol_hash = hex_info_hash(&metainfo.info_hash);
     let protocol_files = normalized_protocol_files(&metainfo);
-    if torrent.info_hash.as_string() != protocol_hash
+    if rqbit_hash != protocol_hash
         || name != metainfo.name
         || total_bytes != metainfo.total_length
         || protocol_files.len() != files.len()
@@ -866,8 +900,11 @@ pub(crate) fn inspect_torrent(bytes: &[u8]) -> Result<InspectedTorrent, String> 
     })
 }
 
-fn torrent_name<BufType: AsRef<[u8]>>(info: &TorrentMetaV1Info<BufType>) -> Result<String, String> {
-    info.name
+fn torrent_name<BufType: AsRef<[u8]>>(
+    info: &ValidatedTorrentMetaV1Info<BufType>,
+) -> Result<String, String> {
+    info.info()
+        .name
         .as_ref()
         .ok_or_else(|| "torrent metadata has no name".to_owned())
         .and_then(|name| {
@@ -949,11 +986,9 @@ fn backend_add_error_message(error: BackendAddError) -> String {
 }
 
 fn files_from_info<BufType: AsRef<[u8]>>(
-    info: &TorrentMetaV1Info<BufType>,
+    info: &ValidatedTorrentMetaV1Info<BufType>,
 ) -> Result<(Vec<DownloadFile>, u64), BackendAddError> {
-    let details = info.iter_file_details().map_err(|error| {
-        BackendAddError::Other(format!("invalid resolved file list: {error:#}"))
-    })?;
+    let details = info.iter_file_details();
     let mut total = 0_u64;
     let mut files = Vec::new();
     for (index, details) in details.enumerate() {
@@ -963,9 +998,7 @@ fn files_from_info<BufType: AsRef<[u8]>>(
                 "torrent metadata symlink entries are not supported".into(),
             ));
         }
-        let components = details.filename.to_vec().map_err(|error| {
-            BackendAddError::Other(format!("invalid resolved file path: {error:#}"))
-        })?;
+        let components = details.filename.to_vec();
         validate_relative_components(&components)?;
         total = total.checked_add(details.len).ok_or_else(|| {
             BackendAddError::Other("resolved torrent length overflows u64".into())
@@ -1132,7 +1165,7 @@ fn path_metadata_is_reparse_point(metadata: &std::fs::Metadata) -> bool {
 const MAX_INITIAL_PEERS: usize = 64;
 const PEER_LOOKUP_TIMEOUT: Duration = Duration::from_secs(2);
 
-async fn resolve_initial_peers(peers: &[MagnetPeer]) -> Vec<SocketAddr> {
+async fn resolve_initial_peers(peers: &[MagnetPeer], resolve_hostnames: bool) -> Vec<SocketAddr> {
     let mut resolved = Vec::new();
     let mut lookups = JoinSet::new();
 
@@ -1142,6 +1175,9 @@ async fn resolve_initial_peers(peers: &[MagnetPeer]) -> Vec<SocketAddr> {
             continue;
         }
 
+        if !resolve_hostnames {
+            continue;
+        }
         let host = peer.host.clone();
         let port = peer.port;
         lookups.spawn(async move {
@@ -1169,7 +1205,7 @@ fn stats_from_handle(handle: &ManagedTorrent) -> BackendStats {
     let stats = handle.stats();
     let live = stats.live.as_ref();
     let state = match stats.state {
-        TorrentStatsState::Initializing => BackendState::FetchingMetadata,
+        TorrentStatsState::Initializing { .. } => BackendState::FetchingMetadata,
         TorrentStatsState::Live if stats.finished => BackendState::Completed,
         TorrentStatsState::Live => BackendState::Downloading,
         TorrentStatsState::Paused => BackendState::Paused,
@@ -1188,7 +1224,7 @@ fn stats_from_handle(handle: &ManagedTorrent) -> BackendStats {
             .map(|stats| mib_per_second_to_bytes(stats.upload_speed.mbps))
             .unwrap_or(0),
         peers_connected: live
-            .map(|stats| u32::try_from(stats.snapshot.peer_stats.live).unwrap_or(u32::MAX))
+            .map(|stats| stats.snapshot.peer_stats.live)
             .unwrap_or(0),
         // librqbit 8.1.1 exposes the live peer count but not a direct seed count.
         seeds_connected: 0,
@@ -1444,6 +1480,38 @@ mod validation_tests {
     }
 
     #[test]
+    fn network_policy_maps_to_librqbit_without_direct_proxy_fallback() {
+        let directory = tempfile::tempdir().expect("temporary engine paths");
+        let mut config = EngineConfig::new(directory.path(), directory.path());
+        config.enable_dht = false;
+        config.enable_pex = false;
+        config.enable_lsd = false;
+        config.listen_port = None;
+        config.socks_proxy_url = Some("socks5h://proxy.example:1080".into());
+        config.disable_udp_trackers = true;
+        config.peer_limit_per_torrent = 80;
+        config.peer_limit_total = 200;
+
+        let options = session_options(&config);
+
+        assert!(options.dht.is_none());
+        assert!(options.listen.is_none());
+        assert!(options.disable_local_service_discovery);
+        assert!(options.disable_pex);
+        assert!(options.disable_udp_trackers);
+        assert_eq!(options.peer_limit, Some(80));
+        assert_eq!(options.total_peer_limit, Some(200));
+        assert_eq!(
+            options
+                .connect
+                .as_ref()
+                .and_then(|value| value.proxy_url.as_deref()),
+            Some("socks5h://proxy.example:1080")
+        );
+        assert!(!options.connect.expect("connection options").enable_tcp);
+    }
+
+    #[test]
     fn tracker_previews_omit_credentials_paths_and_queries() {
         let trackers = vec![
             "https://user:secret@tracker.example/private?token=secret#fragment".to_owned(),
@@ -1461,7 +1529,7 @@ mod validation_tests {
     #[test]
     fn protocol_validation_rejects_librqbit_parseable_piece_count_mismatch() {
         let bytes = b"d4:infod6:lengthi4e4:name8:file.bin12:piece lengthi4e6:pieces40:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaee";
-        assert!(torrent_from_bytes::<librqbit::ByteBufOwned>(bytes).is_ok());
+        assert!(torrent_from_bytes(bytes).is_ok());
 
         let error = inspect_torrent(bytes).unwrap_err();
 

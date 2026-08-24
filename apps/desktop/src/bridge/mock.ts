@@ -169,7 +169,7 @@ export function createMockBridge(): BitQuarryBridge {
   const listeners = new Set<(event: EngineEvent) => void>();
   const previews = new Map<string, AddPreview>();
   let settings: AppSettings = {
-    version: 2,
+    version: 3,
     downloads: { defaultPath: 'C:\\Users\\Demo\\Jivaro\\BitQuarry\\downloads' },
     bandwidth: { downloadLimitKbps: null, uploadLimitKbps: 100 },
     queue: { maxActiveDownloads: 3, maxActiveSeeds: 5 },
@@ -177,14 +177,49 @@ export function createMockBridge(): BitQuarryBridge {
     appearance: { theme: 'dark' },
     desktop: { closeBehavior: 'tray', startWithWindows: false, startMinimized: true },
     notifications: { enabled: true, hideTorrentNames: false },
-    updates: { automaticChecks: true }
+    updates: { automaticChecks: true },
+    network: {
+      incomingConnections: true,
+      listenPort: 52143,
+      dht: true,
+      pex: true,
+      lsd: false,
+      upnp: false,
+      natPmp: false,
+      peerLimitPerTorrent: 80,
+      peerLimitTotal: 200,
+      proxy: { enabled: false, strict: true, host: '', port: 1080, username: '' },
+      blocklist: { enabled: false, source: '' }
+    }
   };
+  let proxyPasswordSaved = false;
+  let networkRestartRequired = false;
 
   const snapshot = (): AppSnapshot => ({
     revision,
     torrents: clone(torrents),
     aggregate: aggregate(torrents),
     settings: clone(settings),
+    network: {
+      restartRequired: networkRestartRequired,
+      proxyPasswordSaved,
+      strictProxyActive: settings.network.proxy.enabled && settings.network.proxy.strict,
+      incomingConnectionsActive: settings.network.incomingConnections && !(settings.network.proxy.enabled && settings.network.proxy.strict),
+      listenPort: settings.network.incomingConnections ? settings.network.listenPort : null,
+      dhtActive: settings.network.dht && !(settings.network.proxy.enabled && settings.network.proxy.strict),
+      pexActive: settings.network.pex,
+      lsdActive: settings.network.lsd && !(settings.network.proxy.enabled && settings.network.proxy.strict),
+      udpTrackersActive: !(settings.network.proxy.enabled && settings.network.proxy.strict),
+      blocklist: {
+        state: settings.network.blocklist.enabled ? 'loaded' : 'disabled',
+        entries: settings.network.blocklist.enabled ? 12482 : 0,
+        message: settings.network.blocklist.enabled ? 'Blocklist loaded.' : ''
+      },
+      portMapping: {
+        upnp: { state: settings.network.upnp ? 'active' : 'disabled', message: settings.network.upnp ? 'UPnP mapping active.' : '' },
+        natPmp: { state: settings.network.natPmp ? 'active' : 'disabled', message: settings.network.natPmp ? 'NAT-PMP mapping active.' : '' }
+      }
+    },
     distribution: 'portable'
   });
   const publish = () => {
@@ -218,7 +253,7 @@ export function createMockBridge(): BitQuarryBridge {
     },
     async openExternalAction() {},
     async checkForUpdates() {
-      return { status: 'up-to-date', currentVersion: '0.4.0' };
+      return { status: 'up-to-date', currentVersion: '0.5.0' };
     },
     async downloadUpdate(version) {
       return { version, bytes: 2_000_000 };
@@ -309,9 +344,22 @@ export function createMockBridge(): BitQuarryBridge {
       return clone(torrent);
     },
     async updateSettings(next) {
+      networkRestartRequired ||= JSON.stringify(settings.network) !== JSON.stringify(next.network);
       settings = clone(next);
       publish();
       return clone(settings);
+    },
+    async manageProxyPassword() {
+      proxyPasswordSaved = true;
+      networkRestartRequired = true;
+      publish();
+      return { saved: true, cancelled: false, restartRequired: true };
+    },
+    async clearProxyPassword() {
+      proxyPasswordSaved = false;
+      networkRestartRequired = true;
+      publish();
+      return { saved: false, cancelled: false, restartRequired: true };
     },
     async moveTorrent(id: string, direction: QueueMove) {
       const index = torrents.findIndex((torrent) => torrent.id === id);

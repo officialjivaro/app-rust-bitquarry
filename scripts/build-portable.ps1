@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "0.4.0",
+    [string]$Version = "0.5.0",
     [switch]$SkipBuild,
     [switch]$RequireSignature
 )
@@ -154,7 +154,12 @@ Assert-StrictSemVer -Value $Version
 $repositoryRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $desktopDirectory = Join-Path $repositoryRoot "apps\desktop"
 $artifactDirectory = Join-Path $repositoryRoot "dist"
-$builtExecutable = Join-Path $repositoryRoot "target\release\BitQuarry.exe"
+$targetDirectory = if ([string]::IsNullOrWhiteSpace($env:CARGO_TARGET_DIR)) {
+    Join-Path $repositoryRoot "target"
+} else {
+    [System.IO.Path]::GetFullPath($env:CARGO_TARGET_DIR)
+}
+$builtExecutable = Join-Path $targetDirectory "release\BitQuarry.exe"
 $artifactName = "BitQuarry-v$Version-windows-x64.exe"
 $artifactPath = Join-Path $artifactDirectory $artifactName
 $checksumPath = "$artifactPath.sha256"

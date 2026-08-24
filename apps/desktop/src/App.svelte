@@ -178,10 +178,14 @@
 <SettingsModal
   open={appState.settingsModalOpen}
   settings={appState.settings}
+  networkStatus={appState.network}
   busy={appState.settingsSaveBusy}
+  proxyCredentialBusy={appState.proxyCredentialBusy}
   onClose={appState.closeSettings}
   onSave={appState.saveSettings}
   onChooseFolder={appState.chooseDownloadFolder}
+  onManageProxyPassword={() => void appState.manageProxyPassword()}
+  onClearProxyPassword={() => void appState.clearProxyPassword()}
   updateCheckBusy={appState.updateCheckBusy}
   onCheckForUpdates={() => void appState.checkForUpdates()}
 />

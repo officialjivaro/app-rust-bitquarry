@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$CurrentVersion = "0.4.0",
-    [string]$FixtureVersion = "0.4.1",
+    [string]$CurrentVersion = "0.5.0",
+    [string]$FixtureVersion = "0.5.1",
     [switch]$SkipBuild
 )
 
@@ -25,8 +25,13 @@ function Write-Utf8NoBom {
 $repositoryRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $desktopDirectory = Join-Path $repositoryRoot "apps\desktop"
 $distDirectory = Join-Path $repositoryRoot "dist"
+$targetDirectory = if ([string]::IsNullOrWhiteSpace($env:CARGO_TARGET_DIR)) {
+    Join-Path $repositoryRoot "target"
+} else {
+    [System.IO.Path]::GetFullPath($env:CARGO_TARGET_DIR)
+}
 $artifact = Join-Path $distDirectory "BitQuarry-v$CurrentVersion-windows-x64-setup.exe"
-$executable = Join-Path $repositoryRoot "target\release\BitQuarry.exe"
+$executable = Join-Path $targetDirectory "release\BitQuarry.exe"
 $feed = Join-Path $distDirectory "latest.json"
 $feedHash = "$feed.sha256"
 $missingFeed = "$feed.missing-test"

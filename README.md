@@ -4,20 +4,28 @@ BitQuarry is a lightweight, Windows-first BitTorrent desktop downloader built wi
 
 ## Current build
 
-BitQuarry 0.4 is a lightweight Windows application available as a per-user
+BitQuarry 0.5 is a lightweight Windows application available as a per-user
 installer and a portable executable. Application-owned data is kept under
 `%USERPROFILE%\Jivaro\BitQuarry`, separated into durable config, downloads,
 engine state, managed metainfo, logs, and disposable cache folders. BitQuarry
 uses the WebView2 runtime included with supported Windows installations.
 
-Version 0.4 downloads BitTorrent v1 `.torrent` files and magnets through
-trackers, DHT, and explicit magnet peers. A preflight displays metadata and lets
+Version 0.5 downloads BitTorrent v1 `.torrent` files and magnets through
+trackers, DHT, PEX, LSD, and explicit magnet peers. A preflight displays metadata and lets
 the user choose files, destination, rate limits, and seeding behavior before
 downloading. Settings persist atomically; queue order and active limits survive
 restart; completed downloads seed at a configurable 100 kbps default upload
 cap. Removal keeps payload and managed metainfo unless the user explicitly
-selects permanent deletion. Protocol encryption and v2-only torrents remain
-deferred.
+selects permanent deletion.
+
+Networking controls include a stable configurable incoming TCP port, DHT, PEX,
+LSD, independent UPnP and NAT-PMP mappings, exact per-torrent and total peer
+caps, and bounded local/HTTPS IP blocklists with a last-known-good cache. SOCKS5
+peer and HTTP(S) tracker proxying supports optional authentication stored in
+Windows Credential Manager. Strict proxy mode is enabled by default whenever a
+proxy is active and disables DHT, LSD, UDP trackers, incoming listening, port
+mapping, and direct update fallback. Protocol encryption and v2-only torrents
+remain deferred.
 
 Desktop integration includes drag-and-drop, single-instance activation, browser
 magnet links, Open With registration for `.torrent`, tray controls,
@@ -30,7 +38,8 @@ Direct packages remain unsigned with Authenticode, so Windows may show an
 Unknown Publisher or SmartScreen warning. Every package includes a SHA-256
 checksum, and installed-build updates also require BitQuarry's separate
 cryptographic updater signature. Version 0.3 did not contain an updater and
-therefore needs a one-time manual install of 0.4.
+therefore needs a one-time manual install of 0.4 or later. Installed 0.4 builds
+can use the signed updater for 0.5.
 
 The repository is deliberately split into reusable layers:
 
@@ -93,7 +102,7 @@ does not register file or URL handlers. To exercise install, upgrade, handler,
 and uninstall behavior on a clean current-user installation state, run:
 
 ```powershell
-.\scripts\test-windows-integration.ps1 -InstallerPath .\dist\BitQuarry-v0.4.0-windows-x64-setup.exe
+.\scripts\test-windows-integration.ps1 -InstallerPath .\dist\BitQuarry-v0.5.0-windows-x64-setup.exe
 ```
 
 Windows Authenticode signing is deferred. Direct packages record their unsigned

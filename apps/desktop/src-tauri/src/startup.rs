@@ -3,12 +3,13 @@ use std::time::Instant;
 
 use bitquarry_engine::{Engine, EngineConfig, TorrentRateLimits};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use zeroize::Zeroize;
 
 use crate::instance::StateLock;
 use crate::lifecycle::{LifecycleEvent, WindowState};
 use crate::paths::AppPaths;
 use crate::settings::{AppSettings, SeedingMode};
-use crate::state::DesktopState;
+use crate::state::{DesktopNetworkRuntime, DesktopState};
 
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn Error>> {
     let paths = AppPaths::resolve()?;
@@ -31,6 +32,22 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn Error>> {
         &paths.settings_file,
         AppSettings::defaults(paths.downloads_dir.clone()),
     )?;
+    let mut proxy_password = match crate::credentials::read_proxy_password() {
+        Ok(password) => password,
+        Err(error) if settings.network.proxy.enabled => return Err(error.into()),
+        Err(_) => None,
+    };
+    let proxy_password_saved = proxy_password.is_some();
+    let effective_network = settings.network.effective(proxy_password.as_deref())?;
+    if let Some(password) = proxy_password.as_mut() {
+        password.zeroize();
+    }
+    drop(proxy_password);
+    let prepared_blocklist = tauri::async_runtime::block_on(crate::blocklist::prepare(
+        &settings.network.blocklist,
+        &paths.blocklist_cache_file,
+        effective_network.proxy_url.as_deref(),
+    ));
     let mut config = EngineConfig::new(&settings.downloads.default_path, &paths.engine_state_dir);
     config.stop_seeding_when_complete = settings.seeding.mode == SeedingMode::Disabled;
     config.default_seeding_policy = settings.seeding.engine_policy();
@@ -41,6 +58,17 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn Error>> {
     };
     config.max_active_downloads = usize::from(settings.queue.max_active_downloads);
     config.max_active_seeds = usize::from(settings.queue.max_active_seeds);
+    config.enable_dht = effective_network.dht;
+    config.enable_pex = effective_network.pex;
+    config.enable_lsd = effective_network.lsd;
+    config.listen_port = effective_network
+        .incoming_connections
+        .then_some(effective_network.listen_port);
+    config.socks_proxy_url = effective_network.proxy_url.clone();
+    config.disable_udp_trackers = !effective_network.udp_trackers;
+    config.blocklist_url = prepared_blocklist.engine_url;
+    config.peer_limit_per_torrent = effective_network.peer_limit_per_torrent;
+    config.peer_limit_total = effective_network.peer_limit_total;
     let engine_started = Instant::now();
     let engine = tauri::async_runtime::block_on(Engine::start(config))?;
     tracing::info!(
@@ -58,6 +86,12 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn Error>> {
         .iter()
         .any(|argument| argument.eq_ignore_ascii_case("--verify-signed-update"));
     let start_hidden = autostart_launch && settings.desktop.start_minimized;
+    let (port_mapping, port_mapping_status) = crate::port_mapping::PortMappingController::start(
+        effective_network.upnp,
+        effective_network.nat_pmp,
+        effective_network.listen_port,
+    );
+    let applied_network = settings.network.clone();
     let desktop_state = DesktopState::new(
         engine,
         settings,
@@ -67,6 +101,13 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn Error>> {
             WindowState::Hidden
         } else {
             WindowState::Visible
+        },
+        DesktopNetworkRuntime {
+            applied: applied_network,
+            proxy_password_saved,
+            blocklist_status: prepared_blocklist.status,
+            port_mapping,
+            port_mapping_status,
         },
     );
     let activation_summary = desktop_state.enqueue_activation_arguments(&arguments, &cwd);

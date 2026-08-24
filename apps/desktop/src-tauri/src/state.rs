@@ -9,13 +9,15 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::Mutex;
 
 use crate::activation::{Activation, ActivationQueue, EnqueueSummary};
-use crate::dto::TorrentSummaryDto;
+use crate::blocklist::BlocklistStatus;
+use crate::dto::{NetworkStatusDto, TorrentSummaryDto};
 use crate::instance::StateLock;
 use crate::lifecycle::{Lifecycle, LifecycleAction, LifecycleEvent, WindowState};
 use crate::metainfo::ManagedMetainfoStore;
 use crate::notifications::{NotificationController, NotificationMessage};
 use crate::paths::AppPaths;
-use crate::settings::AppSettings;
+use crate::port_mapping::{PortMappingController, PortMappingStatus};
+use crate::settings::{AppSettings, NetworkSettings};
 use crate::updates::{
     DownloadedUpdateResult, UpdateCheckResult, UpdateController, UpdateServiceError,
 };
@@ -23,6 +25,11 @@ pub struct DesktopState {
     pub handle: EngineHandle,
     pub paths: AppPaths,
     settings: RwLock<AppSettings>,
+    applied_network: NetworkSettings,
+    network_restart_required: AtomicBool,
+    proxy_password_saved: AtomicBool,
+    blocklist_status: BlocklistStatus,
+    port_mapping_status: std::sync::Arc<RwLock<PortMappingStatus>>,
     lifecycle: SyncMutex<Lifecycle>,
     notifications: SyncMutex<NotificationController>,
     updates: UpdateController,
@@ -31,8 +38,17 @@ pub struct DesktopState {
     pending_adds: Mutex<HashMap<String, PendingAdd>>,
     preview_sequence: std::sync::atomic::AtomicU64,
     engine: Mutex<Option<Engine>>,
+    port_mapping: Mutex<Option<PortMappingController>>,
     shutdown_started: AtomicBool,
     _state_lock: StateLock,
+}
+
+pub struct DesktopNetworkRuntime {
+    pub applied: NetworkSettings,
+    pub proxy_password_saved: bool,
+    pub blocklist_status: BlocklistStatus,
+    pub port_mapping: PortMappingController,
+    pub port_mapping_status: std::sync::Arc<RwLock<PortMappingStatus>>,
 }
 
 const MAX_PENDING_ADDS: usize = 8;
@@ -51,6 +67,7 @@ impl DesktopState {
         paths: AppPaths,
         state_lock: StateLock,
         initial_window_state: WindowState,
+        network: DesktopNetworkRuntime,
     ) -> Self {
         let handle = engine.handle();
         let close_behavior = settings.desktop.close_behavior;
@@ -59,6 +76,11 @@ impl DesktopState {
             metainfo: ManagedMetainfoStore::new(paths.metainfo_dir.clone()),
             paths,
             settings: RwLock::new(settings),
+            applied_network: network.applied,
+            network_restart_required: AtomicBool::new(false),
+            proxy_password_saved: AtomicBool::new(network.proxy_password_saved),
+            blocklist_status: network.blocklist_status,
+            port_mapping_status: network.port_mapping_status,
             lifecycle: SyncMutex::new(Lifecycle::new(initial_window_state, close_behavior)),
             notifications: SyncMutex::new(NotificationController::default()),
             updates: UpdateController::default(),
@@ -66,6 +88,7 @@ impl DesktopState {
             pending_adds: Mutex::new(HashMap::new()),
             preview_sequence: std::sync::atomic::AtomicU64::new(1),
             engine: Mutex::new(Some(engine)),
+            port_mapping: Mutex::new(Some(network.port_mapping)),
             shutdown_started: AtomicBool::new(false),
             _state_lock: state_lock,
         }
@@ -143,6 +166,56 @@ impl DesktopState {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = settings;
     }
 
+    pub fn mark_network_restart_required(&self) {
+        self.network_restart_required.store(true, Ordering::Release);
+    }
+
+    pub fn network_restart_required(&self) -> bool {
+        self.network_restart_required.load(Ordering::Acquire)
+    }
+
+    pub fn proxy_password_saved(&self) -> bool {
+        self.proxy_password_saved.load(Ordering::Acquire)
+    }
+
+    pub fn set_proxy_password_saved(&self, saved: bool) {
+        self.proxy_password_saved.store(saved, Ordering::Release);
+    }
+
+    pub fn blocklist_status(&self) -> BlocklistStatus {
+        self.blocklist_status.clone()
+    }
+
+    pub fn port_mapping_status(&self) -> PortMappingStatus {
+        self.port_mapping_status
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn strict_proxy_active(&self) -> bool {
+        self.applied_network.proxy.enabled && self.applied_network.proxy.strict
+    }
+
+    pub fn network_status(&self) -> NetworkStatusDto {
+        let strict_proxy_active = self.strict_proxy_active();
+        let incoming_connections_active =
+            self.applied_network.incoming_connections && !strict_proxy_active;
+        NetworkStatusDto {
+            restart_required: self.network_restart_required(),
+            proxy_password_saved: self.proxy_password_saved(),
+            strict_proxy_active,
+            incoming_connections_active,
+            listen_port: incoming_connections_active.then_some(self.applied_network.listen_port),
+            dht_active: self.applied_network.dht && !strict_proxy_active,
+            pex_active: self.applied_network.pex,
+            lsd_active: self.applied_network.lsd && !strict_proxy_active,
+            udp_trackers_active: !strict_proxy_active,
+            blocklist: self.blocklist_status(),
+            port_mapping: self.port_mapping_status(),
+        }
+    }
+
     pub fn transition_lifecycle(&self, event: LifecycleEvent) -> Option<LifecycleAction> {
         self.lifecycle
             .lock()
@@ -174,6 +247,9 @@ impl DesktopState {
         app: &AppHandle,
         manual: bool,
     ) -> Result<UpdateCheckResult, UpdateServiceError> {
+        if self.strict_proxy_active() {
+            return Err(UpdateServiceError::NetworkPolicy);
+        }
         self.updates
             .check(app, &self.paths.update_state_file, manual)
             .await
@@ -183,6 +259,9 @@ impl DesktopState {
         &self,
         expected_version: &str,
     ) -> Result<DownloadedUpdateResult, UpdateServiceError> {
+        if self.strict_proxy_active() {
+            return Err(UpdateServiceError::NetworkPolicy);
+        }
         self.updates.download(expected_version).await
     }
 
@@ -233,6 +312,9 @@ impl DesktopState {
     }
 
     pub async fn shutdown(&self) -> Result<(), bitquarry_engine::EngineError> {
+        if let Some(mut port_mapping) = self.port_mapping.lock().await.take() {
+            port_mapping.shutdown().await;
+        }
         let mut guard = self.engine.lock().await;
         let Some(mut engine) = guard.take() else {
             return Ok(());

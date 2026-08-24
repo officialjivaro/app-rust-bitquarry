@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::settings::AppSettings;
+use crate::{blocklist::BlocklistStatus, port_mapping::PortMappingStatus};
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -14,11 +15,16 @@ pub struct AppSnapshotDto {
     pub torrents: Vec<TorrentSummaryDto>,
     pub aggregate: AggregateDto,
     pub settings: AppSettings,
+    pub network: NetworkStatusDto,
     pub distribution: crate::distribution::DistributionKind,
 }
 
 impl AppSnapshotDto {
-    pub fn from_engine(snapshot: EngineSnapshot, settings: AppSettings) -> Self {
+    pub fn from_engine(
+        snapshot: EngineSnapshot,
+        settings: AppSettings,
+        network: NetworkStatusDto,
+    ) -> Self {
         Self {
             revision: snapshot.revision,
             torrents: snapshot
@@ -28,9 +34,26 @@ impl AppSnapshotDto {
                 .collect(),
             aggregate: AggregateDto::from(snapshot.aggregate),
             settings,
+            network,
             distribution: crate::distribution::current(),
         }
     }
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkStatusDto {
+    pub restart_required: bool,
+    pub proxy_password_saved: bool,
+    pub strict_proxy_active: bool,
+    pub incoming_connections_active: bool,
+    pub listen_port: Option<u16>,
+    pub dht_active: bool,
+    pub pex_active: bool,
+    pub lsd_active: bool,
+    pub udp_trackers_active: bool,
+    pub blocklist: BlocklistStatus,
+    pub port_mapping: PortMappingStatus,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -320,8 +343,8 @@ mod tests {
     use crate::settings::AppSettings;
 
     use super::{
-        AggregateDto, AppSnapshotDto, TorrentFilePageDto, TorrentSummaryDto, format_timestamp,
-        source_name, status_name,
+        AggregateDto, AppSnapshotDto, NetworkStatusDto, TorrentFilePageDto, TorrentSummaryDto,
+        format_timestamp, source_name, status_name,
     };
 
     const DOWNLOAD_ID: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -482,6 +505,7 @@ mod tests {
                 },
             },
             settings,
+            NetworkStatusDto::default(),
         );
         assert_eq!(snapshot.revision, 9);
         assert_eq!(snapshot.torrents.len(), 1);

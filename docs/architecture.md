@@ -30,7 +30,14 @@ The Tauri crate validates IPC inputs, resolves the per-user
 `Jivaro/BitQuarry` folder layout, invokes the engine, and forwards engine
 events. It owns atomic settings, the managed metainfo store, single-instance
 coordination, the state-directory lock, graceful close, and bounded diagnostic
-logging. It must not grow tracker, peer-wire, or piece-selection logic.
+logging. It also owns proxy credential storage, strict-network policy,
+BitQuarry-managed UPnP/NAT-PMP leases, and blocklist acquisition/cache policy.
+It must not grow tracker, peer-wire, or piece-selection logic.
+
+The engine uses a narrowly vendored librqbit 9.0.1 source patch for controls the
+upstream session API does not expose completely: a session-wide peer semaphore,
+an explicit PEX switch, and UDP-tracker filtering. Peer TCP and HTTP(S) tracker
+requests share the configured SOCKS5h endpoint without direct peer fallback.
 
 Desktop integration is split into typed services for activation validation,
 lifecycle transitions, tray/autostart behavior, notifications, distribution

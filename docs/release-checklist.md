@@ -41,4 +41,9 @@
 - [ ] startup failure is visible and points to the per-user log directory
 - [ ] `%USERPROFILE%\Jivaro\BitQuarry` contains all application-owned mutable state
 - [ ] clean close completes within five seconds during an active transfer
-- [ ] release notes state that v0.3 requires a one-time manual v0.4 upgrade
+- [ ] release notes state the manual-upgrade path for versions before v0.4
+- [ ] strict proxy mode has no direct peer, DNS, DHT, LSD, UDP tracker, incoming,
+      port-mapping, blocklist, or updater fallback path
+- [ ] proxy passwords are absent from settings JSON, logs, events, IPC, release
+      artifacts, and repository history
+- [ ] UPnP and NAT-PMP results are independent and active mappings are removed on shutdown

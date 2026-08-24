@@ -5,6 +5,7 @@ use bitquarry_engine::{
     AddPreview, AddRequest, CollisionPolicy, DownloadId, DownloadSource, RemoveOptions,
     SeedingPolicy, TorrentRateLimits,
 };
+use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use crate::dto::{
@@ -70,6 +71,7 @@ pub async fn get_app_snapshot(
     Ok(AppSnapshotDto::from_engine(
         state.handle.snapshot().await?,
         state.settings(),
+        state.network_status(),
     ))
 }
 
@@ -81,6 +83,7 @@ pub async fn update_settings(
 ) -> Result<AppSettings, CommandError> {
     settings.validate()?;
     let previous = state.settings();
+    let network_changed = previous.network != settings.network;
     let autostart_changed =
         previous.desktop.start_with_windows != settings.desktop.start_with_windows;
     if autostart_changed {
@@ -120,7 +123,69 @@ pub async fn update_settings(
             .await;
         return Err(error.into());
     }
+    if network_changed {
+        state.mark_network_restart_required();
+    }
     Ok(settings)
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxyCredentialResult {
+    pub saved: bool,
+    pub cancelled: bool,
+    pub restart_required: bool,
+}
+
+#[tauri::command]
+pub fn manage_proxy_password(
+    state: State<'_, DesktopState>,
+) -> Result<ProxyCredentialResult, CommandError> {
+    let username = state.settings().network.proxy.username;
+    let result = crate::credentials::prompt_proxy_password(&username).map_err(|error| {
+        tracing::warn!(
+            error = %crate::privacy::redact_for_log(&error.to_string()),
+            "Windows Credential Manager prompt failed"
+        );
+        CommandError::new(
+            "credential_store_failed",
+            "The proxy password could not be saved in Windows Credential Manager.",
+        )
+    })?;
+    let cancelled = result == crate::credentials::PromptResult::Cancelled;
+    if !cancelled {
+        let saved = result == crate::credentials::PromptResult::Saved;
+        state.set_proxy_password_saved(saved);
+        state.mark_network_restart_required();
+    }
+    Ok(ProxyCredentialResult {
+        saved: state.proxy_password_saved(),
+        cancelled,
+        restart_required: state.network_restart_required(),
+    })
+}
+
+#[tauri::command]
+pub fn clear_proxy_password(
+    state: State<'_, DesktopState>,
+) -> Result<ProxyCredentialResult, CommandError> {
+    crate::credentials::delete_proxy_password().map_err(|error| {
+        tracing::warn!(
+            error = %crate::privacy::redact_for_log(&error.to_string()),
+            "Windows Credential Manager delete failed"
+        );
+        CommandError::new(
+            "credential_store_failed",
+            "The saved proxy password could not be removed.",
+        )
+    })?;
+    state.set_proxy_password_saved(false);
+    state.mark_network_restart_required();
+    Ok(ProxyCredentialResult {
+        saved: false,
+        cancelled: false,
+        restart_required: true,
+    })
 }
 
 #[tauri::command]

@@ -1,4 +1,3 @@
-use std::ops::Range;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -23,9 +22,20 @@ pub struct EngineConfig {
     pub shutdown_timeout: Duration,
     pub max_torrent_bytes: usize,
     pub enable_dht: bool,
-    /// Half-open TCP listen-port range. `None` disables incoming peer connections;
+    pub enable_pex: bool,
+    pub enable_lsd: bool,
+    /// Exact TCP listen port. `None` disables incoming peer connections;
     /// outbound downloads still work.
-    pub listen_port_range: Option<Range<u16>>,
+    pub listen_port: Option<u16>,
+    /// SOCKS5h URL used for peers and HTTP(S) trackers. When present, direct
+    /// outgoing peer TCP is disabled so connection failures cannot fall back.
+    pub socks_proxy_url: Option<String>,
+    /// Ignore UDP trackers, which cannot be carried by the SOCKS TCP path.
+    pub disable_udp_trackers: bool,
+    /// Local file URL containing the validated last-known-good IP blocklist.
+    pub blocklist_url: Option<String>,
+    pub peer_limit_per_torrent: usize,
+    pub peer_limit_total: usize,
     pub stop_seeding_when_complete: bool,
     /// Global decimal-kilobit rate limits. Per-torrent limits are additional.
     pub global_rate_limits: TorrentRateLimits,
@@ -49,7 +59,14 @@ impl EngineConfig {
             shutdown_timeout: Duration::from_secs(5),
             max_torrent_bytes: 16 * 1024 * 1024,
             enable_dht: true,
-            listen_port_range: None,
+            enable_pex: true,
+            enable_lsd: false,
+            listen_port: None,
+            socks_proxy_url: None,
+            disable_udp_trackers: false,
+            blocklist_url: None,
+            peer_limit_per_torrent: 80,
+            peer_limit_total: 200,
             stop_seeding_when_complete: true,
             global_rate_limits: TorrentRateLimits::default(),
             max_active_downloads: 3,
@@ -109,11 +126,27 @@ impl EngineConfig {
                 "max_torrent_bytes must be greater than zero".into(),
             ));
         }
-        if let Some(range) = &self.listen_port_range
-            && range.start >= range.end
-        {
+        if let Some(proxy) = self.socks_proxy_url.as_deref() {
+            let parsed = url::Url::parse(proxy).map_err(|error| {
+                EngineError::InvalidConfig(format!("invalid SOCKS proxy URL: {error}"))
+            })?;
+            if parsed.scheme() != "socks5h"
+                || parsed.host_str().is_none()
+                || parsed.port().is_none()
+            {
+                return Err(EngineError::InvalidConfig(
+                    "SOCKS proxy URL must use socks5h with a host and port".into(),
+                ));
+            }
+        }
+        if self.peer_limit_per_torrent == 0 {
             return Err(EngineError::InvalidConfig(
-                "listen_port_range must contain at least one port".into(),
+                "peer_limit_per_torrent must be greater than zero".into(),
+            ));
+        }
+        if self.peer_limit_total < self.peer_limit_per_torrent {
+            return Err(EngineError::InvalidConfig(
+                "peer_limit_total must be at least peer_limit_per_torrent".into(),
             ));
         }
         validate_rate_limit(

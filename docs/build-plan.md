@@ -1,6 +1,6 @@
 # BitQuarry build plan
 
-Status: v0.3 completed on 2026-08-21; v0.4 is next
+Status: v0.5 completed on 2026-08-24; v1.0 transport hardening is next
 
 This document is the canonical roadmap after the v0.2 recovery. It records
 product decisions separately from implemented behavior so release notes and the
@@ -42,19 +42,19 @@ client is complete and stable.
 - Start with Windows is available but disabled by default.
 - Use a minimal 16:9 desktop layout, initially 1280 by 720 pixels.
 
-## Current v0.3 baseline
+## Current v0.5 baseline
 
-| Area | Implemented through v0.3 | Remaining |
+| Area | Implemented through v0.5 | Remaining |
 | --- | --- | --- |
-| Input | v1 `.torrent`, magnets, bounded metadata preview, tracker summary, pre-download file selection | drag-and-drop, browser activation |
-| Discovery | HTTP/HTTPS/UDP trackers, DHT, explicit peers; backend PEX | exposed PEX policy and LSD |
-| Storage | collision rejection, verified reuse, resume data, managed metainfo lifecycle, safe explicit deletion | installer integration |
-| Lifecycle | pause, resume, cancel, remove, persistent queue ordering/limits, configurable seeding | tray and notifications |
-| Bandwidth | persistent global and per-torrent limits in decimal kbps | connection-level tuning |
-| Privacy | redacted rotating logs and restricted IPC | SOCKS5, strict mode, blocklists, protocol encryption |
-| Networking | outbound TCP | incoming listening, UPnP, NAT-PMP, connection caps |
-| Desktop | portable Tauri application | installer, associations, tray, autostart, notifications |
-| Releases | portable EXE/ZIP, notices, SHA-256 checksums | jtorrent.net publishing and automatic update checks |
+| Input | v1 `.torrent`, magnets, drag/drop, browser activation, bounded preview and file selection | v2/hybrid and web seeds |
+| Discovery | HTTP/HTTPS/UDP trackers, DHT, PEX, LSD, explicit peers, private-torrent suppression | protocol encryption |
+| Storage | collision rejection, verified reuse, resume data, managed metainfo, safe explicit deletion | no current v1 gap |
+| Lifecycle | pause/resume/cancel/remove, persistent queues, tray, notifications, autostart | scheduler deferred |
+| Bandwidth | persistent global and per-torrent limits in decimal kbps | no current v1 gap |
+| Privacy | redacted logs, restricted IPC, SOCKS5h, strict mode, credential manager, blocklists | protocol encryption and broader leak lab |
+| Networking | outgoing/incoming TCP, UPnP, NAT-PMP, per-torrent and total peer caps | MSE/PE transport |
+| Desktop | portable and current-user installer, associations, tray, autostart, notifications | Authenticode deferred |
+| Releases | portable/installed packages, notices, checksums, signed update checks | jtorrent.net upload is manual |
 
 The recovered v0.2 executable is approximately 5.45 MB and its portable ZIP is
 approximately 2.56 MB. These figures are the baseline for size regressions.
@@ -101,7 +101,7 @@ refuse links, reparse points, traversal, or ambiguous Windows paths.
 - Persist queue ordering and expose move-up/move-down controls.
 - Keep file sizes in suitable MB/GB units while using kbps/Mbps for rates.
 
-## Milestone 2: v0.4 desktop and distribution
+## Milestone 2: v0.4 desktop and distribution — completed 2026-08-21
 
 The accepted, implementation-ready plan is in
 [docs/v0.4-build-plan.md](v0.4-build-plan.md). It records the architecture,
@@ -110,7 +110,7 @@ custody, phased delivery gates, and acceptance matrix.
 
 The corresponding [execution plan](v0.4-implementation-plan.md) maps that work
 to the current repository files and records the approved one-commit,
-one-final-push procedure. Implementation has not started.
+one-final-push procedure. Implementation and release verification are complete.
 
 - Refresh the UI around a compact torrent list, thin toolbar, collapsible
   inspector, and simple settings surface.
@@ -154,7 +154,7 @@ Planned public endpoints:
 The last three links open in the system browser from allowlisted UI actions.
 BitQuarry does not embed remote pages or send application state to them.
 
-## Milestone 3: v0.5 networking and privacy
+## Milestone 3: v0.5 networking and privacy — completed 2026-08-24
 
 - Add a configurable listening port or bounded random port range.
 - Add optional UPnP and NAT-PMP mappings with shutdown cleanup.
@@ -209,9 +209,9 @@ explicit performance exception, not an unmeasured claim.
 
 ## Immediate implementation order
 
-1. Implement v0.4 drag-and-drop and safe Windows activation arguments.
-2. Add tray/minimize behavior, notifications, and optional start-with-Windows.
-3. Add installer associations for `.torrent` and `magnet:` while retaining the
-   portable ZIP.
-4. Add signed application-update metadata, automatic daily checks, and the
-   allowlisted jtorrent.net support links.
+1. Run the v1.0 protocol-encryption design spike without changing the public
+   transport defaults.
+2. Build an observable proxy/DNS leak lab for strict and non-strict modes.
+3. Complete malicious-peer and real-swarm compatibility coverage.
+4. Re-measure executable size, warm startup, idle CPU, and process-tree memory
+   before setting v1.0 budgets.

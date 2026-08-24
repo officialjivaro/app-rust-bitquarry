@@ -12,7 +12,7 @@ pub const DESKTOP_EVENT_NAME: &str = "bitquarry://desktop-event";
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", content = "data", rename_all = "kebab-case")]
 enum EngineDesktopEvent {
-    Snapshot(AppSnapshotDto),
+    Snapshot(Box<AppSnapshotDto>),
     Alert(AlertDto),
 }
 
@@ -51,10 +51,12 @@ pub fn forward(app: AppHandle, handle: EngineHandle) {
                     for message in app.state::<DesktopState>().notification_messages(&snapshot) {
                         crate::notifications::show(&app, message);
                     }
-                    let event = EngineDesktopEvent::Snapshot(AppSnapshotDto::from_engine(
-                        snapshot,
-                        app.state::<DesktopState>().settings(),
-                    ));
+                    let event =
+                        EngineDesktopEvent::Snapshot(Box::new(AppSnapshotDto::from_engine(
+                            snapshot,
+                            app.state::<DesktopState>().settings(),
+                            app.state::<DesktopState>().network_status(),
+                        )));
                     if app.emit(ENGINE_EVENT_NAME, event).is_err() {
                         break;
                     }
@@ -70,10 +72,12 @@ pub fn forward(app: AppHandle, handle: EngineHandle) {
                     for message in app.state::<DesktopState>().notification_messages(&snapshot) {
                         crate::notifications::show(&app, message);
                     }
-                    let event = EngineDesktopEvent::Snapshot(AppSnapshotDto::from_engine(
-                        snapshot,
-                        app.state::<DesktopState>().settings(),
-                    ));
+                    let event =
+                        EngineDesktopEvent::Snapshot(Box::new(AppSnapshotDto::from_engine(
+                            snapshot,
+                            app.state::<DesktopState>().settings(),
+                            app.state::<DesktopState>().network_status(),
+                        )));
                     let _ = app.emit(ENGINE_EVENT_NAME, event);
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,

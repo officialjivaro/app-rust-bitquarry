@@ -39,7 +39,7 @@
           {/each}
         </div>
       </div>
-      <footer><span>BitQuarry v0.4</span><button type="button" onclick={onClose}>Done</button></footer>
+      <footer><span>BitQuarry v0.5</span><button type="button" onclick={onClose}>Done</button></footer>
     </div>
   </div>
 {/if}

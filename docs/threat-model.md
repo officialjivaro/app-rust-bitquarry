@@ -37,6 +37,12 @@ API so validation and policy remain BitQuarry-owned.
   explicit confirmation and must remain inside validated torrent-owned paths.
 - Treat strict proxy mode as a fail-closed network policy and test for direct
   socket and DNS leaks rather than trusting configuration state.
+- Store proxy passwords only in Windows Credential Manager. Never serialize or
+  expose them through settings JSON, logs, frontend state, or Tauri IPC.
+- Bound blocklist downloads, require HTTPS for remote sources and redirects,
+  reject linked local files, and use only a validated last-known-good cache.
+- Renew and remove BitQuarry-owned UPnP/NAT-PMP mappings without modifying the
+  Windows firewall. Report each mapping protocol independently.
 - Verify automatic-update metadata and artifacts cryptographically before any
   replacement or restart.
 - Open only allowlisted jtorrent.net support links in the system browser; do not
@@ -44,7 +50,7 @@ API so validation and policy remain BitQuarry-owned.
 
 ## Current non-goals
 
-BitQuarry 0.4 does not claim anonymity, malicious-content scanning, protocol
+BitQuarry 0.5 does not claim anonymity, malicious-content scanning, protocol
 encryption, sandboxing of downloaded files, or protection from a fully
 compromised operating-system account. The user remains responsible for the
 content they download and open.

@@ -1,6 +1,6 @@
 # BitQuarry recovery status
 
-Status date: 2026-08-21
+Status date: 2026-08-24
 
 ## Outcome
 
@@ -9,10 +9,9 @@ portable BitTorrent v1 downloader. The restored build accepts `.torrent` files
 and magnets, downloads through trackers, DHT, and explicit peers, persists its
 queue and resume data, and protects pre-existing destination files.
 
-The original damaged Git database and surviving build evidence remain under
-ignored `dist/recovery` paths. The recovered history was pushed to the existing
-private `officialjivaro/rust-bitquarry` repository; no replacement repository
-was created.
+The recovered and privacy-sanitized history is published in the existing
+`officialjivaro/rust-bitquarry` repository; no replacement repository was
+created. Public secret scanning and push protection are enabled.
 
 ## Verified baseline
 
@@ -46,10 +45,10 @@ never be stored in this repository.
 ## Next work
 
 The accepted product scope, milestones, security constraints, update endpoints,
-and resource budgets are maintained in `build-plan.md`. The v0.3 core-controls
-milestone is complete. The immediate next step is v0.4 desktop integration:
-drag-and-drop, Windows activation/associations, tray behavior, notifications,
-autostart, installer packaging, and verified update checks.
+and resource budgets are maintained in `build-plan.md`. The v0.3 core controls,
+v0.4 desktop/distribution, and v0.5 networking/privacy milestones are complete.
+The next milestone is v1.0 transport hardening, beginning with protocol
+encryption design and observable proxy/DNS leak testing.
 
 ## Space policy
 

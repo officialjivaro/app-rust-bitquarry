@@ -60,6 +60,53 @@ export type DistributionKind = 'portable' | 'installed';
 export type ExternalAction = 'jtorrent' | 'downloads' | 'donate' | 'proxies' | 'vpn';
 export type UpdateCheckStatus = 'available' | 'up-to-date' | 'busy' | 'throttled';
 export type UpdateAction = 'install' | 'open-downloads';
+export type NetworkServiceState = 'disabled' | 'pending' | 'active' | 'error';
+export type BlocklistState = 'disabled' | 'loaded' | 'last-known-good' | 'error';
+
+export interface NetworkSettings {
+  incomingConnections: boolean;
+  listenPort: number;
+  dht: boolean;
+  pex: boolean;
+  lsd: boolean;
+  upnp: boolean;
+  natPmp: boolean;
+  peerLimitPerTorrent: number;
+  peerLimitTotal: number;
+  proxy: {
+    enabled: boolean;
+    strict: boolean;
+    host: string;
+    port: number;
+    username: string;
+  };
+  blocklist: { enabled: boolean; source: string };
+}
+
+export interface NetworkServiceStatus {
+  state: NetworkServiceState;
+  message: string;
+}
+
+export interface NetworkStatus {
+  restartRequired: boolean;
+  proxyPasswordSaved: boolean;
+  strictProxyActive: boolean;
+  incomingConnectionsActive: boolean;
+  listenPort: number | null;
+  dhtActive: boolean;
+  pexActive: boolean;
+  lsdActive: boolean;
+  udpTrackersActive: boolean;
+  blocklist: { state: BlocklistState; entries: number; message: string };
+  portMapping: { upnp: NetworkServiceStatus; natPmp: NetworkServiceStatus };
+}
+
+export interface ProxyCredentialResult {
+  saved: boolean;
+  cancelled: boolean;
+  restartRequired: boolean;
+}
 
 export interface UpdateCheckResult {
   status: UpdateCheckStatus;
@@ -99,6 +146,7 @@ export interface AppSettings {
     hideTorrentNames: boolean;
   };
   updates: { automaticChecks: boolean };
+  network: NetworkSettings;
 }
 
 export interface AppSnapshot {
@@ -106,6 +154,7 @@ export interface AppSnapshot {
   torrents: TorrentSummary[];
   aggregate: AggregateStats;
   settings: AppSettings;
+  network: NetworkStatus;
   distribution: DistributionKind;
 }
 

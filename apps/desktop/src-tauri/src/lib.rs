@@ -1,6 +1,8 @@
 mod activation;
 mod autostart;
+mod blocklist;
 mod commands;
+mod credentials;
 mod distribution;
 mod dto;
 mod error;
@@ -12,6 +14,7 @@ mod logging;
 mod metainfo;
 mod notifications;
 mod paths;
+mod port_mapping;
 mod privacy;
 mod settings;
 mod startup;
@@ -46,6 +49,8 @@ pub fn run() {
             commands::desktop_ready,
             commands::take_activation_preview,
             commands::update_settings,
+            commands::manage_proxy_password,
+            commands::clear_proxy_password,
             commands::add_torrent_file,
             commands::add_magnet,
             commands::inspect_torrent_file,

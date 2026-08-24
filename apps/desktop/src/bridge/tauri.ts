@@ -13,6 +13,7 @@ import type {
   EngineEvent,
   ExternalAction,
   PreviewFilePage,
+  ProxyCredentialResult,
   QueueMove,
   RemoveTorrentInput,
   TorrentFilePage,
@@ -77,6 +78,8 @@ export function createTauriBridge(): BitQuarryBridge {
       invoke<TorrentSummary>('add_preview', { ...input }),
     updateSettings: (settings: AppSettings) =>
       invoke<AppSettings>('update_settings', { settings }),
+    manageProxyPassword: () => invoke<ProxyCredentialResult>('manage_proxy_password'),
+    clearProxyPassword: () => invoke<ProxyCredentialResult>('clear_proxy_password'),
     moveTorrent: (torrentId: string, direction: QueueMove) =>
       invoke<void>('move_torrent', { torrentId, direction }),
     pauseTorrent: (torrentId: string) =>

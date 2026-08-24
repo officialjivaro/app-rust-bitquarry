@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use bitquarry_engine::{AddRequest, DownloadStatus, Engine, EngineConfig, RemoveOptions};
 use librqbit::{
-    AddTorrent, AddTorrentOptions, CreateTorrentOptions, Session, SessionOptions, create_torrent,
+    AddTorrent, AddTorrentOptions, CreateTorrentOptions, ListenerMode, ListenerOptions, Session,
+    SessionOptions, create_torrent, spawn_utils::BlockingSpawner,
 };
 use tempfile::TempDir;
 use tokio::time::timeout;
@@ -101,21 +102,28 @@ async fn exercise_local_download() {
         &source_path,
         CreateTorrentOptions {
             name: None,
+            trackers: Vec::new(),
             piece_length: Some(4 * 1024),
         },
+        &BlockingSpawner::new(1),
     )
     .await
     .expect("create tiny torrent");
     let torrent_bytes = torrent.as_bytes().expect("serialize tiny torrent");
 
+    let listen_port = available_listen_port().start;
     let seeder = Session::new_with_opts(
         seed_dir.clone(),
         SessionOptions {
-            disable_dht: true,
-            disable_dht_persistence: true,
+            dht: None,
             persistence: None,
-            listen_port_range: Some(available_listen_port()),
-            enable_upnp_port_forwarding: false,
+            listen: Some(ListenerOptions {
+                mode: ListenerMode::TcpOnly,
+                listen_addr: ([127, 0, 0, 1], listen_port).into(),
+                announce_port: Some(listen_port),
+                ipv4_only: true,
+                ..ListenerOptions::default()
+            }),
             ..SessionOptions::default()
         },
     )
@@ -140,7 +148,7 @@ async fn exercise_local_download() {
         .expect("seeder failed while verifying its data");
 
     let peer_port = seeder
-        .tcp_listen_port()
+        .announce_port()
         .expect("seeder did not open a peer listener");
     let magnet = format!(
         "magnet:?xt=urn:btih:{}&dn=bitquarry-xpe.bin&x.pe=127.0.0.1:{peer_port}",
@@ -150,7 +158,7 @@ async fn exercise_local_download() {
     let mut config = EngineConfig::new(&download_dir, &state_dir);
     config.enable_dht = false;
     config.resume_on_start = false;
-    config.listen_port_range = None;
+    config.listen_port = None;
     config.stats_poll_interval = Duration::from_millis(20);
     config.stop_seeding_when_complete = true;
     let mut engine = Engine::start(config).await.expect("start BitQuarry engine");

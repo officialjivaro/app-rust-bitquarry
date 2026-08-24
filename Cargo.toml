@@ -2,19 +2,18 @@
 members = [
   "crates/bitquarry-protocol",
   "crates/bitquarry-engine",
-  "crates/librqbit-upnp-disabled",
   "apps/desktop/src-tauri",
 ]
+exclude = ["crates/librqbit"]
 resolver = "2"
 
 [patch.crates-io]
-# librqbit 8.1.1 links its UPnP implementation unconditionally, even when
-# default features are disabled. BitQuarry does not expose UPnP in v0.4, so use
-# an API-compatible fail-closed stub and omit its vulnerable XML stack.
-librqbit-upnp = { path = "crates/librqbit-upnp-disabled" }
+# BitQuarry carries the small librqbit library crate so its privacy controls can
+# fail closed without maintaining a separate fork or repository.
+librqbit = { path = "crates/librqbit" }
 
 [workspace.package]
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.88"

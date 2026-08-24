@@ -9,6 +9,7 @@ import type {
   EngineEvent,
   ExternalAction,
   PreviewFilePage,
+  ProxyCredentialResult,
   QueueMove,
   RemoveTorrentInput,
   TorrentFilePage,
@@ -37,6 +38,8 @@ export interface BitQuarryBridge {
   getPreviewFiles(token: string, offset: number, limit: number): Promise<PreviewFilePage>;
   addPreview(input: AddPreviewInput): Promise<TorrentSummary>;
   updateSettings(settings: AppSettings): Promise<AppSettings>;
+  manageProxyPassword(): Promise<ProxyCredentialResult>;
+  clearProxyPassword(): Promise<ProxyCredentialResult>;
   moveTorrent(torrentId: string, direction: QueueMove): Promise<void>;
   pauseTorrent(torrentId: string): Promise<TorrentSummary>;
   resumeTorrent(torrentId: string): Promise<TorrentSummary>;
