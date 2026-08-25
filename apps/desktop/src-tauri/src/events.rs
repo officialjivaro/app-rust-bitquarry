@@ -24,6 +24,7 @@ enum DesktopIntegrationEvent {
     OpenAddTorrent,
     OpenSettings,
     UpdateAvailable(crate::updates::UpdateCheckResult),
+    ProxyHealth(crate::proxy_health::ProxyHealthStatus),
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -115,6 +116,13 @@ pub fn emit_update_available(app: &AppHandle, result: crate::updates::UpdateChec
     let _ = app.emit(
         DESKTOP_EVENT_NAME,
         DesktopIntegrationEvent::UpdateAvailable(result),
+    );
+}
+
+pub fn emit_proxy_health(app: &AppHandle, status: crate::proxy_health::ProxyHealthStatus) {
+    let _ = app.emit(
+        DESKTOP_EVENT_NAME,
+        DesktopIntegrationEvent::ProxyHealth(status),
     );
 }
 

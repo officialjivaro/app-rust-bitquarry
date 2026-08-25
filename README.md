@@ -24,8 +24,11 @@ caps, and bounded local/HTTPS IP blocklists with a last-known-good cache. SOCKS5
 peer and HTTP(S) tracker proxying supports optional authentication stored in
 Windows Credential Manager. Strict proxy mode is enabled by default whenever a
 proxy is active and disables DHT, LSD, UDP trackers, incoming listening, port
-mapping, and direct update fallback. Protocol encryption and v2-only torrents
-remain deferred.
+mapping, and update networking. An endpoint-only proxy health check reports
+availability and authentication failures without contacting a third-party
+target. Hermetic loopback tests verify remote tracker DNS and the absence of
+direct peer, tracker, and UDP fallback. Protocol encryption and v2-only
+torrents remain deferred.
 
 Desktop integration includes drag-and-drop, single-instance activation, browser
 magnet links, Open With registration for `.torrent`, tray controls,
@@ -94,6 +97,9 @@ Build the per-user NSIS package and signed updater feed with:
 
 This requires the external encrypted updater key described in
 `docs/updater-release.md`; the private key is never stored in the repository.
+Every publication keeps the current complete release set plus up to three
+prior complete release sets for rollback. `scripts/verify-release-history.ps1`
+checks that inventory and never deletes artifacts automatically.
 
 The installer writes only to the current user's `%LOCALAPPDATA%` and HKCU
 registry hive. It offers BitQuarry through Windows Registered Applications and

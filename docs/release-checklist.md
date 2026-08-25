@@ -25,6 +25,9 @@
 - [ ] executable version and product metadata match the tag
 - [ ] release manifest records the Authenticode status accurately
 - [ ] release manifests identify `portable` or `installed` distribution explicitly
+- [ ] `scripts/verify-release-history.ps1` confirms the current complete
+      release plus up to three prior complete rollback releases; no older set
+      is removed without an explicit inventory and decision
 - [ ] unsigned packages clearly disclose Unknown Publisher behavior and publish SHA-256 checksums
 - [ ] update artifacts and metadata have a valid application-update signature when automatic updates are enabled
 - [ ] production update metadata and artifact URLs use HTTPS only
@@ -47,3 +50,7 @@
 - [ ] proxy passwords are absent from settings JSON, logs, events, IPC, release
       artifacts, and repository history
 - [ ] UPnP and NAT-PMP results are independent and active mappings are removed on shutdown
+- [ ] endpoint-only SOCKS5 health reports available, authentication-failed, and
+      unreachable states and recovers after the endpoint returns
+- [ ] hermetic leak tests prove tracker hostnames reach SOCKS5h as domains and
+      unavailable proxies do not fall back to direct peer, tracker, or UDP paths

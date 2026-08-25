@@ -3,7 +3,6 @@ use std::time::Instant;
 
 use bitquarry_engine::{Engine, EngineConfig, TorrentRateLimits};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
-use zeroize::Zeroize;
 
 use crate::instance::StateLock;
 use crate::lifecycle::{LifecycleEvent, WindowState};
@@ -39,10 +38,11 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn Error>> {
     };
     let proxy_password_saved = proxy_password.is_some();
     let effective_network = settings.network.effective(proxy_password.as_deref())?;
-    if let Some(password) = proxy_password.as_mut() {
-        password.zeroize();
-    }
-    drop(proxy_password);
+    let (proxy_health, proxy_health_status) = crate::proxy_health::ProxyHealthController::start(
+        &settings.network.proxy,
+        proxy_password.take(),
+        app.handle().clone(),
+    );
     let prepared_blocklist = tauri::async_runtime::block_on(crate::blocklist::prepare(
         &settings.network.blocklist,
         &paths.blocklist_cache_file,
@@ -105,6 +105,8 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn Error>> {
         DesktopNetworkRuntime {
             applied: applied_network,
             proxy_password_saved,
+            proxy_health,
+            proxy_health_status,
             blocklist_status: prepared_blocklist.status,
             port_mapping,
             port_mapping_status,

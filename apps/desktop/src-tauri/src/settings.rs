@@ -796,6 +796,33 @@ mod tests {
     }
 
     #[test]
+    fn non_strict_proxy_keeps_explicit_direct_services_without_peer_fallback() {
+        let mut settings =
+            AppSettings::defaults(PathBuf::from(r"C:\Users\Casey\Jivaro\BitQuarry\downloads"));
+        settings.network.lsd = true;
+        settings.network.upnp = true;
+        settings.network.nat_pmp = true;
+        settings.network.proxy.enabled = true;
+        settings.network.proxy.strict = false;
+        settings.network.proxy.host = "127.0.0.1".into();
+
+        let effective = settings.network.effective(None).expect("effective network");
+
+        assert!(!effective.strict_proxy);
+        assert!(effective.incoming_connections);
+        assert!(effective.dht);
+        assert!(effective.pex);
+        assert!(effective.lsd);
+        assert!(effective.upnp);
+        assert!(effective.nat_pmp);
+        assert!(effective.udp_trackers);
+        assert_eq!(
+            effective.proxy_url.as_deref(),
+            Some("socks5h://127.0.0.1:1080")
+        );
+    }
+
+    #[test]
     fn invalid_updates_do_not_replace_the_last_good_file() {
         let temp = tempdir().expect("tempdir");
         let path = temp.path().join("settings.json");

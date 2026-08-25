@@ -139,6 +139,7 @@
       if (network.peerLimitTotal < network.peerLimitPerTorrent) throw new Error('Total peers cannot be lower than peers per torrent.');
       if (proxyEnabled && !network.proxy.host) throw new Error('Enter a SOCKS5 proxy host.');
       if (blocklistEnabled && !network.blocklist.source) throw new Error('Enter a local blocklist path or HTTPS URL.');
+      if (proxyEnabled && !proxyStrict && !window.confirm('Strict privacy mode is off. DHT, LSD, UDP trackers, incoming connections, port mapping, and update checks may use direct networking. Peer TCP and HTTP(S) trackers will still use the proxy without direct fallback. Continue?')) return;
       if (JSON.stringify(network) !== JSON.stringify(settings.network) && !window.confirm('Network changes take effect after BitQuarry restarts. Save these changes?')) return;
       await onSave({
         version: settings.version,
@@ -202,6 +203,7 @@
           <label class="toggle"><input type="checkbox" bind:checked={proxyStrict} disabled={!proxyEnabled} /><span>Strict privacy mode</span></label>
           <div class="grid proxy-fields"><label>Host<input autocomplete="off" placeholder="127.0.0.1" bind:value={proxyHost} disabled={!proxyEnabled} /></label><label>Port<input type="number" min="1" max="65535" bind:value={proxyPort} disabled={!proxyEnabled} /></label><label>Username<input autocomplete="off" bind:value={proxyUsername} disabled={!proxyEnabled} /></label></div>
           <div class="credential-row"><div><strong>Password</strong><span>{networkStatus.proxyPasswordSaved ? 'Saved in Windows Credential Manager' : 'No saved password'}</span></div><button type="button" disabled={proxyCredentialBusy} onclick={onManageProxyPassword}>{proxyCredentialBusy ? 'Opening…' : 'Manage password'}</button>{#if networkStatus.proxyPasswordSaved}<button type="button" disabled={proxyCredentialBusy} onclick={onClearProxyPassword}>Clear</button>{/if}</div>
+          <p class:status-error={networkStatus.proxy.state === 'authentication-failed' || networkStatus.proxy.state === 'unreachable'} class="status-line">{networkStatus.proxy.message || 'Proxy health monitoring is disabled.'}</p>
           {#if networkStatus.strictProxyActive}<p class="policy-note">Strict proxy is active. Incoming connections, DHT, LSD, UDP trackers, UPnP, NAT-PMP, and direct updater fallback are off.</p>{/if}
         </section>
         <section>

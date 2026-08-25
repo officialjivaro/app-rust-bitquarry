@@ -80,6 +80,7 @@ const EMPTY_SETTINGS: AppSettings = {
 const EMPTY_NETWORK_STATUS: NetworkStatus = {
   restartRequired: false,
   proxyPasswordSaved: false,
+  proxy: { state: 'disabled', message: '' },
   strictProxyActive: false,
   incomingConnectionsActive: true,
   listenPort: 49152,
@@ -684,6 +685,10 @@ export class AppState {
     if (event.type === 'update-available') {
       this.updateInfo = event.data;
       this.updateDownloaded = false;
+      return;
+    }
+    if (event.type === 'proxy-health') {
+      this.network = { ...this.network, proxy: event.data };
       return;
     }
     if (event.type === 'drag-state') {

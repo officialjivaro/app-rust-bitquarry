@@ -62,6 +62,7 @@ export type UpdateCheckStatus = 'available' | 'up-to-date' | 'busy' | 'throttled
 export type UpdateAction = 'install' | 'open-downloads';
 export type NetworkServiceState = 'disabled' | 'pending' | 'active' | 'error';
 export type BlocklistState = 'disabled' | 'loaded' | 'last-known-good' | 'error';
+export type ProxyHealthState = 'disabled' | 'checking' | 'available' | 'authentication-failed' | 'unreachable';
 
 export interface NetworkSettings {
   incomingConnections: boolean;
@@ -91,6 +92,7 @@ export interface NetworkServiceStatus {
 export interface NetworkStatus {
   restartRequired: boolean;
   proxyPasswordSaved: boolean;
+  proxy: { state: ProxyHealthState; message: string };
   strictProxyActive: boolean;
   incomingConnectionsActive: boolean;
   listenPort: number | null;
@@ -202,7 +204,8 @@ export type DesktopEvent =
     }
   | { type: 'open-add-torrent' }
   | { type: 'open-settings' }
-  | { type: 'update-available'; data: UpdateCheckResult };
+  | { type: 'update-available'; data: UpdateCheckResult }
+  | { type: 'proxy-health'; data: { state: ProxyHealthState; message: string } };
 
 export interface PreviewFilePage {
   token: string;

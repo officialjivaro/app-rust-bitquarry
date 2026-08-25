@@ -203,6 +203,9 @@ export function createMockBridge(): BitQuarryBridge {
     network: {
       restartRequired: networkRestartRequired,
       proxyPasswordSaved,
+      proxy: settings.network.proxy.enabled
+        ? { state: 'available', message: 'SOCKS5 proxy is available.' }
+        : { state: 'disabled', message: '' },
       strictProxyActive: settings.network.proxy.enabled && settings.network.proxy.strict,
       incomingConnectionsActive: settings.network.incomingConnections && !(settings.network.proxy.enabled && settings.network.proxy.strict),
       listenPort: settings.network.incomingConnections ? settings.network.listenPort : null,

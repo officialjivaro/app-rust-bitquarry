@@ -23,6 +23,7 @@ const networkSettings: NetworkSettings = {
 const networkStatus: NetworkStatus = {
   restartRequired: false,
   proxyPasswordSaved: false,
+  proxy: { state: 'disabled', message: '' },
   strictProxyActive: false,
   incomingConnectionsActive: true,
   listenPort: 52143,

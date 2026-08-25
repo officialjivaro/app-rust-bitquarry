@@ -16,15 +16,15 @@ jobs:
   verify:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.97.1
           components: rustfmt, clippy
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 11.16.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -62,7 +62,8 @@ jobs:
             'scripts/sign-update.ps1',
             'scripts/test-signed-update-fixture.ps1',
             'scripts/verify-release.ps1',
-            'scripts/test-windows-integration.ps1'
+            'scripts/test-windows-integration.ps1',
+            'scripts/verify-release-history.ps1'
           )
           foreach ($file in $files) {
             $tokens = $null
@@ -86,7 +87,7 @@ jobs:
     # deny.toml still resolves the Windows x64 dependency graph explicitly.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.97.1
@@ -95,10 +96,10 @@ jobs:
           rust-version: 1.97.1
           command: check advisories bans licenses sources
           arguments: ""
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 11.16.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm

@@ -37,6 +37,14 @@ API so validation and policy remain BitQuarry-owned.
   explicit confirmation and must remain inside validated torrent-owned paths.
 - Treat strict proxy mode as a fail-closed network policy and test for direct
   socket and DNS leaks rather than trusting configuration state.
+- In strict mode, resolve tracker destinations through SOCKS5h, route peer TCP
+  and HTTP(S) trackers only through the proxy, keep PEX inside those proxied
+  peer sessions, and disable DHT, LSD, UDP trackers, incoming TCP, port mapping,
+  and updater networking. If the proxy is unavailable, only the configured
+  proxy endpoint may receive connection attempts.
+- Probe proxy health by negotiating only with the configured SOCKS5 endpoint;
+  do not open a CONNECT request to a third-party health target. Distinguish
+  authentication failure from endpoint reachability and retry recovery.
 - Store proxy passwords only in Windows Credential Manager. Never serialize or
   expose them through settings JSON, logs, frontend state, or Tauri IPC.
 - Bound blocklist downloads, require HTTPS for remote sources and redirects,
@@ -54,3 +62,7 @@ BitQuarry 0.5 does not claim anonymity, malicious-content scanning, protocol
 encryption, sandboxing of downloaded files, or protection from a fully
 compromised operating-system account. The user remains responsible for the
 content they download and open.
+
+The hermetic loopback lab observes process-level TCP, SOCKS5 destination, and
+UDP behavior. It does not replace an elevated packet capture, a real-router
+UPnP/NAT-PMP test, or validation against every proxy implementation.

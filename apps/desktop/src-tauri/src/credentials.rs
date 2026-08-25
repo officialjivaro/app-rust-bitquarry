@@ -1,7 +1,8 @@
 use std::io;
 
 const TARGET: &str = "Jivaro.BitQuarry.Proxy";
-const MAX_SECRET_BYTES: usize = 2_048;
+// RFC 1929 encodes the SOCKS5 username and password lengths in one byte.
+const MAX_SECRET_BYTES: usize = u8::MAX as usize;
 
 pub fn read_proxy_password() -> io::Result<Option<String>> {
     let password = platform::read(TARGET)?;

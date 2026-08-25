@@ -142,6 +142,14 @@
   </div>
 {/if}
 
+{#if appState.network.strictProxyActive && (appState.network.proxy.state === 'authentication-failed' || appState.network.proxy.state === 'unreachable')}
+  <div class="proxy-alert" role="alert">
+    <strong>Strict proxy unavailable</strong>
+    <span>{appState.network.proxy.message} Torrent and update networking remains stopped rather than falling back directly.</span>
+    <button type="button" onclick={appState.openSettings}>Open settings</button>
+  </div>
+{/if}
+
 <DropOverlay active={appState.dragActive} itemCount={appState.draggedItemCount} />
 
 <MagnetModal
@@ -252,6 +260,38 @@
     font-weight: 700;
   }
 
+  .proxy-alert {
+    position: fixed;
+    z-index: 89;
+    top: 12px;
+    left: 50%;
+    width: min(620px, calc(100vw - 32px));
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 11px;
+    border: 1px solid color-mix(in srgb, var(--danger) 48%, var(--border-default));
+    border-radius: var(--radius-lg);
+    background: var(--surface-overlay);
+    color: var(--text-default);
+    box-shadow: var(--shadow-panel);
+    font-size: 10px;
+  }
+
+  .proxy-alert strong { color: var(--danger); }
+  .proxy-alert span { color: var(--text-muted); }
+  .proxy-alert button {
+    height: 28px;
+    padding: 0 9px;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised);
+    color: var(--text-default);
+    font-size: 9px;
+    font-weight: 700;
+  }
+
   .workspace::before {
     content: '';
     position: absolute;
@@ -355,5 +395,7 @@
     .inspector-panel {
       width: calc(100vw - 18px);
     }
+    .proxy-alert { grid-template-columns: 1fr auto; }
+    .proxy-alert span { grid-column: 1 / -1; grid-row: 2; }
   }
 </style>

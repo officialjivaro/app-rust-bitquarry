@@ -16,6 +16,7 @@ mod notifications;
 mod paths;
 mod port_mapping;
 mod privacy;
+mod proxy_health;
 mod settings;
 mod startup;
 mod state;

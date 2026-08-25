@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
@@ -88,73 +89,80 @@ async fn run_upnp(
     status: Arc<RwLock<PortMappingStatus>>,
     mut cancel: watch::Receiver<bool>,
 ) {
-    let gateway = match igd_next::aio::tokio::search_gateway(igd_next::SearchOptions {
-        timeout: Some(Duration::from_secs(8)),
-        single_search_timeout: Some(Duration::from_secs(3)),
-        ..igd_next::SearchOptions::default()
-    })
-    .await
-    {
-        Ok(gateway) => gateway,
-        Err(_) => {
-            set_status(
-                &status,
-                Kind::Upnp,
-                MappingState::Error,
-                "UPnP gateway not found.",
-            );
-            return;
-        }
-    };
-    let local_ip = match local_ip_for(gateway.addr).await {
-        Ok(ip) => ip,
-        Err(_) => {
-            set_status(
-                &status,
-                Kind::Upnp,
-                MappingState::Error,
-                "UPnP local address could not be determined.",
-            );
-            return;
-        }
-    };
-    let local_addr = SocketAddr::new(local_ip, port);
-
     loop {
-        match gateway
-            .add_port(
-                igd_next::PortMappingProtocol::TCP,
-                port,
-                local_addr,
-                UPNP_LEASE_SECONDS,
-                "BitQuarry",
-            )
-            .await
+        let gateway = match igd_next::aio::tokio::search_gateway(igd_next::SearchOptions {
+            timeout: Some(Duration::from_secs(8)),
+            single_search_timeout: Some(Duration::from_secs(3)),
+            ..igd_next::SearchOptions::default()
+        })
+        .await
         {
-            Ok(()) => set_status(
-                &status,
-                Kind::Upnp,
-                MappingState::Active,
-                "UPnP mapping active.",
-            ),
-            Err(_) => set_status(
-                &status,
-                Kind::Upnp,
-                MappingState::Error,
-                "UPnP mapping failed; retrying.",
-            ),
-        }
-        let delay = if status_is_active(&status, Kind::Upnp) {
-            Duration::from_secs(u64::from(UPNP_LEASE_SECONDS / 2))
-        } else {
-            RETRY_DELAY
+            Ok(gateway) => Arc::new(gateway),
+            Err(_) => {
+                set_status(
+                    &status,
+                    Kind::Upnp,
+                    MappingState::Error,
+                    "UPnP gateway not found; retrying.",
+                );
+                if wait_or_cancel(RETRY_DELAY, &mut cancel).await {
+                    return;
+                }
+                continue;
+            }
         };
-        if wait_or_cancel(delay, &mut cancel).await {
-            let _ = gateway
-                .remove_port(igd_next::PortMappingProtocol::TCP, port)
-                .await;
-            return;
-        }
+        let local_ip = match local_ip_for(gateway.addr).await {
+            Ok(ip) => ip,
+            Err(_) => {
+                set_status(
+                    &status,
+                    Kind::Upnp,
+                    MappingState::Error,
+                    "UPnP local address could not be determined; retrying.",
+                );
+                if wait_or_cancel(RETRY_DELAY, &mut cancel).await {
+                    return;
+                }
+                continue;
+            }
+        };
+        let local_addr = SocketAddr::new(local_ip, port);
+        let refresh_gateway = gateway.clone();
+        let remove_gateway = gateway;
+        maintain_mapping(
+            Kind::Upnp,
+            status,
+            &mut cancel,
+            Duration::from_secs(u64::from(UPNP_LEASE_SECONDS / 2)),
+            RETRY_DELAY,
+            "UPnP mapping active.",
+            "UPnP mapping failed; retrying.",
+            move || {
+                let gateway = refresh_gateway.clone();
+                async move {
+                    gateway
+                        .add_port(
+                            igd_next::PortMappingProtocol::TCP,
+                            port,
+                            local_addr,
+                            UPNP_LEASE_SECONDS,
+                            "BitQuarry",
+                        )
+                        .await
+                        .is_ok()
+                }
+            },
+            move || {
+                let gateway = remove_gateway.clone();
+                async move {
+                    let _ = gateway
+                        .remove_port(igd_next::PortMappingProtocol::TCP, port)
+                        .await;
+                }
+            },
+        )
+        .await;
+        return;
     }
 }
 
@@ -163,41 +171,84 @@ async fn run_nat_pmp(
     status: Arc<RwLock<PortMappingStatus>>,
     mut cancel: watch::Receiver<bool>,
 ) {
-    let client = match natpmp::new_tokio_natpmp().await {
-        Ok(client) => client,
-        Err(_) => {
-            set_status(
-                &status,
-                Kind::NatPmp,
-                MappingState::Error,
-                "NAT-PMP gateway not found.",
-            );
-            return;
-        }
-    };
     loop {
-        let active = request_nat_pmp_mapping(&client, port, NAT_PMP_LEASE_SECONDS).await;
+        let client = match natpmp::new_tokio_natpmp().await {
+            Ok(client) => Arc::new(client),
+            Err(_) => {
+                set_status(
+                    &status,
+                    Kind::NatPmp,
+                    MappingState::Error,
+                    "NAT-PMP gateway not found; retrying.",
+                );
+                if wait_or_cancel(RETRY_DELAY, &mut cancel).await {
+                    return;
+                }
+                continue;
+            }
+        };
+        let refresh_client = client.clone();
+        let remove_client = client;
+        maintain_mapping(
+            Kind::NatPmp,
+            status,
+            &mut cancel,
+            Duration::from_secs(u64::from(NAT_PMP_LEASE_SECONDS / 2)),
+            RETRY_DELAY,
+            "NAT-PMP mapping active.",
+            "NAT-PMP mapping failed; retrying.",
+            move || {
+                let client = refresh_client.clone();
+                async move { request_nat_pmp_mapping(&client, port, NAT_PMP_LEASE_SECONDS).await }
+            },
+            move || {
+                let client = remove_client.clone();
+                async move {
+                    let _ = request_nat_pmp_mapping(&client, port, 0).await;
+                }
+            },
+        )
+        .await;
+        return;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn maintain_mapping<Refresh, RefreshFuture, Remove, RemoveFuture>(
+    kind: Kind,
+    status: Arc<RwLock<PortMappingStatus>>,
+    cancel: &mut watch::Receiver<bool>,
+    renew_delay: Duration,
+    retry_delay: Duration,
+    active_message: &'static str,
+    failure_message: &'static str,
+    mut refresh: Refresh,
+    mut remove: Remove,
+) where
+    Refresh: FnMut() -> RefreshFuture,
+    RefreshFuture: Future<Output = bool>,
+    Remove: FnMut() -> RemoveFuture,
+    RemoveFuture: Future<Output = ()>,
+{
+    loop {
+        let active = refresh().await;
         set_status(
             &status,
-            Kind::NatPmp,
+            kind,
             if active {
                 MappingState::Active
             } else {
                 MappingState::Error
             },
             if active {
-                "NAT-PMP mapping active."
+                active_message
             } else {
-                "NAT-PMP mapping failed; retrying."
+                failure_message
             },
         );
-        let delay = if active {
-            Duration::from_secs(u64::from(NAT_PMP_LEASE_SECONDS / 2))
-        } else {
-            RETRY_DELAY
-        };
-        if wait_or_cancel(delay, &mut cancel).await {
-            let _ = request_nat_pmp_mapping(&client, port, 0).await;
+        let delay = if active { renew_delay } else { retry_delay };
+        if wait_or_cancel(delay, cancel).await {
+            remove().await;
             return;
         }
     }
@@ -259,6 +310,7 @@ fn set_status(status: &RwLock<PortMappingStatus>, kind: Kind, state: MappingStat
     target.message = message.to_owned();
 }
 
+#[cfg(test)]
 fn status_is_active(status: &RwLock<PortMappingStatus>, kind: Kind) -> bool {
     let status = status
         .read()
@@ -271,8 +323,14 @@ fn status_is_active(status: &RwLock<PortMappingStatus>, kind: Kind) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, MappingState, PortMappingStatus, set_status, status_is_active};
-    use std::sync::RwLock;
+    use super::{
+        Kind, MappingState, PortMappingStatus, maintain_mapping, set_status, status_is_active,
+    };
+    use std::collections::VecDeque;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex, RwLock};
+    use std::time::Duration;
+    use tokio::sync::watch;
 
     #[test]
     fn statuses_are_independent() {
@@ -280,5 +338,51 @@ mod tests {
         set_status(&status, Kind::Upnp, MappingState::Active, "active");
         assert!(status_is_active(&status, Kind::Upnp));
         assert!(!status_is_active(&status, Kind::NatPmp));
+    }
+
+    #[tokio::test]
+    async fn mapping_lease_retries_renews_and_is_removed_on_shutdown() {
+        let status = Arc::new(RwLock::new(PortMappingStatus::default()));
+        let outcomes = Arc::new(Mutex::new(VecDeque::from([false, true, true])));
+        let refreshes = Arc::new(AtomicUsize::new(0));
+        let removals = Arc::new(AtomicUsize::new(0));
+        let (cancel_tx, mut cancel_rx) = watch::channel(false);
+        let task_status = status.clone();
+        let task_outcomes = outcomes.clone();
+        let task_refreshes = refreshes.clone();
+        let task_removals = removals.clone();
+        let task = tokio::spawn(async move {
+            maintain_mapping(
+                Kind::Upnp,
+                task_status,
+                &mut cancel_rx,
+                Duration::from_millis(10),
+                Duration::from_millis(10),
+                "active",
+                "retrying",
+                move || {
+                    task_refreshes.fetch_add(1, Ordering::SeqCst);
+                    let outcome = task_outcomes.lock().unwrap().pop_front().unwrap_or(true);
+                    async move { outcome }
+                },
+                move || {
+                    task_removals.fetch_add(1, Ordering::SeqCst);
+                    async {}
+                },
+            )
+            .await;
+        });
+
+        tokio::time::timeout(Duration::from_secs(1), async {
+            while refreshes.load(Ordering::SeqCst) < 3 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("mapping did not retry and renew");
+        assert!(status_is_active(&status, Kind::Upnp));
+        cancel_tx.send(true).unwrap();
+        task.await.unwrap();
+        assert_eq!(removals.load(Ordering::SeqCst), 1);
     }
 }

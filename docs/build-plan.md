@@ -51,7 +51,7 @@ client is complete and stable.
 | Storage | collision rejection, verified reuse, resume data, managed metainfo, safe explicit deletion | no current v1 gap |
 | Lifecycle | pause/resume/cancel/remove, persistent queues, tray, notifications, autostart | scheduler deferred |
 | Bandwidth | persistent global and per-torrent limits in decimal kbps | no current v1 gap |
-| Privacy | redacted logs, restricted IPC, SOCKS5h, strict mode, credential manager, blocklists | protocol encryption and broader leak lab |
+| Privacy | redacted logs, restricted IPC, SOCKS5h, strict mode, credential manager, blocklists, proxy health, hermetic leak lab | protocol encryption and elevated external traffic validation |
 | Networking | outgoing/incoming TCP, UPnP, NAT-PMP, per-torrent and total peer caps | MSE/PE transport |
 | Desktop | portable and current-user installer, associations, tray, autostart, notifications | Authenticode deferred |
 | Releases | portable/installed packages, notices, checksums, signed update checks | jtorrent.net upload is manual |
@@ -170,12 +170,17 @@ use the proxy, including DHT, LSD, UDP trackers, incoming listening, UPnP, and
 NAT-PMP. Automated tests must observe sockets and DNS behavior; a settings
 toggle without leak tests is not sufficient.
 
+The post-release hardening pass adds that hermetic lab, endpoint-only proxy
+health with recovery, fail-closed blocklist routing, and deterministic
+port-mapping lease tests. Real-router and elevated packet-capture evidence
+remain separate manual checks.
+
 ## Milestone 4: v1.0 transport hardening
 
-The current librqbit backend does not provide BitTorrent MSE/PE protocol
-encryption or exact peer connection limits. Implement these through a small,
-auditable transport extension or maintained patch rather than replacing the
-entire engine.
+The maintained librqbit patch now enforces exact per-torrent and total peer
+connection limits. It does not provide BitTorrent MSE/PE protocol encryption.
+Implement encryption through a small, auditable transport extension or
+maintained patch rather than replacing the entire engine.
 
 Encryption modes are disabled, prefer encrypted with plaintext fallback, and
 require encrypted. The UI and documentation describe protocol encryption as
@@ -199,7 +204,9 @@ Measure these on a clean supported Windows installation:
 
 Generated Rust targets, frontend dependencies, and smoke profiles remain
 disposable and should be removed after verification. Final release artifacts,
-checksums, notices, and recovery evidence are retained.
+checksums, notices, and recovery evidence are retained. Publication keeps the
+current complete release plus up to three prior complete releases; no build or
+verification script silently deletes older versions.
 
 The final v0.4 measurements are recorded in
 [`docs/evidence/v0.4-release.md`](evidence/v0.4-release.md). Package size and
@@ -211,7 +218,8 @@ explicit performance exception, not an unmeasured claim.
 
 1. Run the v1.0 protocol-encryption design spike without changing the public
    transport defaults.
-2. Build an observable proxy/DNS leak lab for strict and non-strict modes.
-3. Complete malicious-peer and real-swarm compatibility coverage.
+2. Complete malicious-peer and real-swarm compatibility coverage.
+3. Perform optional elevated packet-capture and real-router validation on
+   representative hardware.
 4. Re-measure executable size, warm startup, idle CPU, and process-tree memory
    before setting v1.0 budgets.

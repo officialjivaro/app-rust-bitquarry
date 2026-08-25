@@ -17,6 +17,7 @@ use crate::metainfo::ManagedMetainfoStore;
 use crate::notifications::{NotificationController, NotificationMessage};
 use crate::paths::AppPaths;
 use crate::port_mapping::{PortMappingController, PortMappingStatus};
+use crate::proxy_health::{ProxyHealthController, ProxyHealthStatus};
 use crate::settings::{AppSettings, NetworkSettings};
 use crate::updates::{
     DownloadedUpdateResult, UpdateCheckResult, UpdateController, UpdateServiceError,
@@ -28,6 +29,7 @@ pub struct DesktopState {
     applied_network: NetworkSettings,
     network_restart_required: AtomicBool,
     proxy_password_saved: AtomicBool,
+    proxy_health_status: std::sync::Arc<RwLock<ProxyHealthStatus>>,
     blocklist_status: BlocklistStatus,
     port_mapping_status: std::sync::Arc<RwLock<PortMappingStatus>>,
     lifecycle: SyncMutex<Lifecycle>,
@@ -39,6 +41,7 @@ pub struct DesktopState {
     preview_sequence: std::sync::atomic::AtomicU64,
     engine: Mutex<Option<Engine>>,
     port_mapping: Mutex<Option<PortMappingController>>,
+    proxy_health: Mutex<Option<ProxyHealthController>>,
     shutdown_started: AtomicBool,
     _state_lock: StateLock,
 }
@@ -46,6 +49,8 @@ pub struct DesktopState {
 pub struct DesktopNetworkRuntime {
     pub applied: NetworkSettings,
     pub proxy_password_saved: bool,
+    pub proxy_health: ProxyHealthController,
+    pub proxy_health_status: std::sync::Arc<RwLock<ProxyHealthStatus>>,
     pub blocklist_status: BlocklistStatus,
     pub port_mapping: PortMappingController,
     pub port_mapping_status: std::sync::Arc<RwLock<PortMappingStatus>>,
@@ -79,6 +84,7 @@ impl DesktopState {
             applied_network: network.applied,
             network_restart_required: AtomicBool::new(false),
             proxy_password_saved: AtomicBool::new(network.proxy_password_saved),
+            proxy_health_status: network.proxy_health_status,
             blocklist_status: network.blocklist_status,
             port_mapping_status: network.port_mapping_status,
             lifecycle: SyncMutex::new(Lifecycle::new(initial_window_state, close_behavior)),
@@ -89,6 +95,7 @@ impl DesktopState {
             preview_sequence: std::sync::atomic::AtomicU64::new(1),
             engine: Mutex::new(Some(engine)),
             port_mapping: Mutex::new(Some(network.port_mapping)),
+            proxy_health: Mutex::new(Some(network.proxy_health)),
             shutdown_started: AtomicBool::new(false),
             _state_lock: state_lock,
         }
@@ -193,6 +200,13 @@ impl DesktopState {
             .clone()
     }
 
+    pub fn proxy_health_status(&self) -> ProxyHealthStatus {
+        self.proxy_health_status
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
     pub fn strict_proxy_active(&self) -> bool {
         self.applied_network.proxy.enabled && self.applied_network.proxy.strict
     }
@@ -204,6 +218,7 @@ impl DesktopState {
         NetworkStatusDto {
             restart_required: self.network_restart_required(),
             proxy_password_saved: self.proxy_password_saved(),
+            proxy: self.proxy_health_status(),
             strict_proxy_active,
             incoming_connections_active,
             listen_port: incoming_connections_active.then_some(self.applied_network.listen_port),
@@ -312,6 +327,9 @@ impl DesktopState {
     }
 
     pub async fn shutdown(&self) -> Result<(), bitquarry_engine::EngineError> {
+        if let Some(mut proxy_health) = self.proxy_health.lock().await.take() {
+            proxy_health.shutdown().await;
+        }
         if let Some(mut port_mapping) = self.port_mapping.lock().await.take() {
             port_mapping.shutdown().await;
         }

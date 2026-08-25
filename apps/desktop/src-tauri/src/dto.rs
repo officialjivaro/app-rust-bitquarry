@@ -5,6 +5,7 @@ use bitquarry_engine::{
 use serde::{Deserialize, Serialize};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
+use crate::proxy_health::ProxyHealthStatus;
 use crate::settings::AppSettings;
 use crate::{blocklist::BlocklistStatus, port_mapping::PortMappingStatus};
 
@@ -45,6 +46,7 @@ impl AppSnapshotDto {
 pub struct NetworkStatusDto {
     pub restart_required: bool,
     pub proxy_password_saved: bool,
+    pub proxy: ProxyHealthStatus,
     pub strict_proxy_active: bool,
     pub incoming_connections_active: bool,
     pub listen_port: Option<u16>,

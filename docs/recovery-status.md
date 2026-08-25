@@ -48,11 +48,13 @@ The accepted product scope, milestones, security constraints, update endpoints,
 and resource budgets are maintained in `build-plan.md`. The v0.3 core controls,
 v0.4 desktop/distribution, and v0.5 networking/privacy milestones are complete.
 The next milestone is v1.0 transport hardening, beginning with protocol
-encryption design and observable proxy/DNS leak testing.
+encryption design. Hermetic proxy/DNS route testing is complete; elevated
+packet capture and real-router validation remain optional manual evidence.
 
 ## Space policy
 
 Generated Rust build output, frontend dependencies, frontend bundles, and smoke
 profiles are ignored and may be deleted after verification. Locked dependency
 files recreate them. Source, final release artifacts, checksums, notices, and
-recovery evidence are retained.
+recovery evidence are retained. Website publication keeps the current complete
+release plus up to three prior complete releases, with no automatic pruning.

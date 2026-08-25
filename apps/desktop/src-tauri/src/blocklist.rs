@@ -238,12 +238,47 @@ struct BlocklistError;
 
 #[cfg(test)]
 mod tests {
-    use super::validate;
+    use super::{load_source, validate};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+    use tokio::net::TcpListener;
 
     #[test]
     fn validates_bounded_ipv4_and_ipv6_ranges() {
         let list = b"# comment\nlocal:10.0.0.0-10.0.0.255\nv6:2001:db8::1-2001:db8::ff\n";
         assert_eq!(validate(list).unwrap(), 2);
         assert!(validate(b"not a blocklist").is_err());
+    }
+
+    #[tokio::test]
+    async fn remote_blocklist_does_not_bypass_an_unavailable_proxy() {
+        let direct = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let direct_port = direct.local_addr().unwrap().port();
+        let proxy = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let proxy_port = proxy.local_addr().unwrap().port();
+        let proxy_connections = Arc::new(AtomicUsize::new(0));
+        let observed = proxy_connections.clone();
+        let proxy_task = tokio::spawn(async move {
+            if let Ok((socket, _)) = proxy.accept().await {
+                observed.fetch_add(1, Ordering::SeqCst);
+                drop(socket);
+            }
+        });
+
+        let result = load_source(
+            &format!("https://127.0.0.1:{direct_port}/blocklist.txt"),
+            Some(&format!("socks5h://127.0.0.1:{proxy_port}")),
+        )
+        .await;
+        assert!(result.is_err());
+        proxy_task.await.unwrap();
+        assert_eq!(proxy_connections.load(Ordering::SeqCst), 1);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(150), direct.accept())
+                .await
+                .is_err(),
+            "blocklist request bypassed the configured proxy"
+        );
     }
 }

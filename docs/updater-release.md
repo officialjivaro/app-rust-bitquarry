@@ -88,3 +88,16 @@ key local; jtorrent.net receives only public artifacts.
 Version 0.3 has no updater, so keep a current installer on the normal downloads
 page for a one-time manual upgrade. Automatic signed updates are available to
 installed versions beginning with 0.4.
+
+Keep the current complete portable and installed release set plus up to three
+prior complete version sets on the website. Before publishing `latest.json`,
+run:
+
+```powershell
+.\scripts\verify-release-history.ps1
+```
+
+The inventory check is read-only. Build and verification scripts may replace
+files for the same version being rebuilt, but they never remove another
+version. If more than three rollback versions exist, the script only reports
+the older candidates; removal is always a separate explicit decision.
