@@ -477,7 +477,7 @@ dependencies = [
 name = "bitquarry-desktop"
 version = "0.6.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "bitquarry-engine",
  "bitquarry-protocol",
  "dunce",
