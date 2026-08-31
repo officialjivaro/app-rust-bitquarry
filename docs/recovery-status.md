@@ -1,6 +1,6 @@
 # BitQuarry recovery status
 
-Status date: 2026-08-24
+Status date: 2026-08-31
 
 ## Outcome
 
@@ -10,7 +10,7 @@ and magnets, downloads through trackers, DHT, and explicit peers, persists its
 queue and resume data, and protects pre-existing destination files.
 
 The recovered and privacy-sanitized history is published in the existing
-`officialjivaro/rust-bitquarry` repository; no replacement repository was
+`officialjivaro/app-rust-bitquarry` repository; no replacement repository was
 created. Public secret scanning and push protection are enabled.
 
 ## Verified baseline
@@ -47,9 +47,14 @@ never be stored in this repository.
 The accepted product scope, milestones, security constraints, update endpoints,
 and resource budgets are maintained in `build-plan.md`. The v0.3 core controls,
 v0.4 desktop/distribution, and v0.5 networking/privacy milestones are complete.
-The next milestone is v1.0 transport hardening, beginning with protocol
-encryption design. Hermetic proxy/DNS route testing is complete; elevated
-packet capture and real-router validation remain optional manual evidence.
+The v1.0 transport-hardening source milestone now includes bounded MSE/PE over
+TCP, uTP, and SOCKS-proxied TCP, migration-safe settings, fail-closed required
+mode, hermetic proxy-route tests, Transmission interoperability, and a bounded
+legal public-swarm check. It is not yet a published release. The optimized
+portable executable and temporary license-bearing archive pass their size
+budgets. Full desktop startup/process-tree measurement, clean installer smoke,
+elevated packet capture, and real-router validation remain manual release
+evidence.
 
 ## Space policy
 

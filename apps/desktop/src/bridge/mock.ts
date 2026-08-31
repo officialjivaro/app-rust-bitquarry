@@ -169,7 +169,7 @@ export function createMockBridge(): BitQuarryBridge {
   const listeners = new Set<(event: EngineEvent) => void>();
   const previews = new Map<string, AddPreview>();
   let settings: AppSettings = {
-    version: 3,
+    version: 4,
     downloads: { defaultPath: 'C:\\Users\\Demo\\Jivaro\\BitQuarry\\downloads' },
     bandwidth: { downloadLimitKbps: null, uploadLimitKbps: 100 },
     queue: { maxActiveDownloads: 3, maxActiveSeeds: 5 },
@@ -179,6 +179,7 @@ export function createMockBridge(): BitQuarryBridge {
     notifications: { enabled: true, hideTorrentNames: false },
     updates: { automaticChecks: true },
     network: {
+      protocolEncryption: 'prefer',
       incomingConnections: true,
       listenPort: 52143,
       dht: true,

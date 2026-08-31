@@ -61,6 +61,26 @@ impl SessionStatsSnapshot {
             self.counters.blocked_outgoing
         );
         m!(
+            counter,
+            rqbit_protocol_encrypted_incoming,
+            self.counters.protocol_encrypted_incoming
+        );
+        m!(
+            counter,
+            rqbit_protocol_encrypted_outgoing,
+            self.counters.protocol_encrypted_outgoing
+        );
+        m!(
+            counter,
+            rqbit_protocol_plaintext_fallbacks,
+            self.counters.protocol_plaintext_fallbacks
+        );
+        m!(
+            counter,
+            rqbit_protocol_encryption_failures,
+            self.counters.protocol_encryption_failures
+        );
+        m!(
             gauge,
             rqbit_download_speed_bytes,
             self.download_speed.as_bytes()

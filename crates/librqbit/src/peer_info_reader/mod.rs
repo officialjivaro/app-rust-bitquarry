@@ -1,4 +1,4 @@
-use std::{net::SocketAddr, sync::Arc};
+use std::net::SocketAddr;
 
 use bencode::from_bytes;
 use buffers::{ByteBuf, ByteBufOwned};
@@ -24,10 +24,10 @@ use tracing::trace;
 
 use crate::{
     peer_connection::{
-        PeerConnection, PeerConnectionHandler, PeerConnectionOptions, WriterRequest,
+        PeerConnection, PeerConnectionHandler, PeerConnectionOptions, PeerTransport, WriterRequest,
     },
     spawn_utils::BlockingSpawner,
-    stream_connect::{ConnectionKind, StreamConnector},
+    stream_connect::ConnectionKind,
 };
 
 pub(crate) async fn read_metainfo_from_peer(
@@ -36,7 +36,7 @@ pub(crate) async fn read_metainfo_from_peer(
     info_hash: Id20,
     peer_connection_options: Option<PeerConnectionOptions>,
     spawner: BlockingSpawner,
-    connector: Arc<StreamConnector>,
+    transport: PeerTransport,
     client_name_and_version: String,
 ) -> anyhow::Result<TorrentAndInfoBytes> {
     let (result_tx, result_rx) = tokio::sync::oneshot::channel::<
@@ -58,7 +58,7 @@ pub(crate) async fn read_metainfo_from_peer(
         handler,
         peer_connection_options,
         spawner,
-        connector,
+        transport,
     );
 
     let result_reader = result_rx;

@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use bitquarry_engine::{AddRequest, DownloadStatus, Engine, EngineConfig, RemoveOptions};
 use librqbit::{
-    AddTorrent, AddTorrentOptions, CreateTorrentOptions, ListenerMode, ListenerOptions, Session,
-    SessionOptions, create_torrent, spawn_utils::BlockingSpawner,
+    AddTorrent, AddTorrentOptions, CreateTorrentOptions, ListenerMode, ListenerOptions,
+    ProtocolEncryptionMode, Session, SessionOptions, create_torrent, spawn_utils::BlockingSpawner,
 };
 use tempfile::TempDir;
 use tokio::time::timeout;
@@ -117,6 +117,7 @@ async fn exercise_local_download() {
         SessionOptions {
             dht: None,
             persistence: None,
+            protocol_encryption: ProtocolEncryptionMode::Require,
             listen: Some(ListenerOptions {
                 mode: ListenerMode::TcpOnly,
                 listen_addr: ([127, 0, 0, 1], listen_port).into(),
@@ -161,6 +162,7 @@ async fn exercise_local_download() {
     config.listen_port = None;
     config.stats_poll_interval = Duration::from_millis(20);
     config.stop_seeding_when_complete = true;
+    config.protocol_encryption = ProtocolEncryptionMode::Require;
     let mut engine = Engine::start(config).await.expect("start BitQuarry engine");
     let handle = engine.handle();
     let id = timeout(STEP_TIMEOUT, handle.add(AddRequest::from_magnet(magnet)))

@@ -3,6 +3,8 @@ use std::time::Duration;
 
 use crate::{EngineError, SeedingPolicy, TorrentRateLimits};
 
+pub use librqbit::ProtocolEncryptionMode;
+
 pub const MAX_RATE_LIMIT_KBPS: u32 = 34_000_000;
 
 #[derive(Clone, Debug)]
@@ -32,6 +34,8 @@ pub struct EngineConfig {
     pub socks_proxy_url: Option<String>,
     /// Ignore UDP trackers, which cannot be carried by the SOCKS TCP path.
     pub disable_udp_trackers: bool,
+    /// BitTorrent MSE/PE policy. This obfuscates peer traffic but is not a VPN.
+    pub protocol_encryption: ProtocolEncryptionMode,
     /// Local file URL containing the validated last-known-good IP blocklist.
     pub blocklist_url: Option<String>,
     pub peer_limit_per_torrent: usize,
@@ -64,6 +68,7 @@ impl EngineConfig {
             listen_port: None,
             socks_proxy_url: None,
             disable_udp_trackers: false,
+            protocol_encryption: ProtocolEncryptionMode::Disabled,
             blocklist_url: None,
             peer_limit_per_torrent: 80,
             peer_limit_total: 200,

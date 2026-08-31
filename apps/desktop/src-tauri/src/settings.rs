@@ -5,9 +5,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use bitquarry_engine::{EngineRuntimeSettings, SeedingPolicy, TorrentRateLimits};
+use bitquarry_engine::{
+    EngineRuntimeSettings, ProtocolEncryptionMode, SeedingPolicy, TorrentRateLimits,
+};
 
-pub const SETTINGS_VERSION: u32 = 3;
+pub const SETTINGS_VERSION: u32 = 4;
 pub const DEFAULT_UPLOAD_LIMIT_KBPS: u32 = 100;
 pub const DEFAULT_MAX_ACTIVE_DOWNLOADS: u16 = 3;
 pub const DEFAULT_MAX_ACTIVE_SEEDS: u16 = 5;
@@ -269,6 +271,8 @@ impl Default for UpdateSettings {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NetworkSettings {
+    #[serde(default = "disabled_protocol_encryption")]
+    pub protocol_encryption: ProtocolEncryptionMode,
     pub incoming_connections: bool,
     pub listen_port: u16,
     pub dht: bool,
@@ -287,6 +291,7 @@ pub struct NetworkSettings {
 impl Default for NetworkSettings {
     fn default() -> Self {
         Self {
+            protocol_encryption: ProtocolEncryptionMode::Prefer,
             incoming_connections: true,
             listen_port: random_listen_port(),
             dht: true,
@@ -334,6 +339,7 @@ impl NetworkSettings {
         self.validate()?;
         let strict_proxy = self.proxy.enabled && self.proxy.strict;
         Ok(EffectiveNetworkSettings {
+            protocol_encryption: self.protocol_encryption,
             incoming_connections: self.incoming_connections && !strict_proxy,
             listen_port: self.listen_port,
             dht: self.dht && !strict_proxy,
@@ -462,6 +468,7 @@ impl BlocklistSettings {
 /// `Debug` or serialization because `proxy_url` may contain a password.
 #[derive(Clone, PartialEq, Eq)]
 pub struct EffectiveNetworkSettings {
+    pub protocol_encryption: ProtocolEncryptionMode,
     pub incoming_connections: bool,
     pub listen_port: u16,
     pub dht: bool,
@@ -525,9 +532,12 @@ fn decode_and_migrate(bytes: &[u8], defaults: &AppSettings) -> Result<AppSetting
         Some(version) if version == u64::from(SETTINGS_VERSION) => {
             Ok(serde_json::from_value(value)?)
         }
-        Some(1 | 2) => {
+        Some(1..=3) => {
             value["version"] = serde_json::Value::from(SETTINGS_VERSION);
-            Ok(serde_json::from_value(value)?)
+            let mut migrated: AppSettings = serde_json::from_value(value)?;
+            // Existing installs keep their historical plaintext behavior.
+            migrated.network.protocol_encryption = ProtocolEncryptionMode::Disabled;
+            Ok(migrated)
         }
         Some(version) => Err(SettingsError::UnsupportedVersion(
             version.try_into().unwrap_or(u32::MAX),
@@ -559,6 +569,7 @@ fn migrate_v0(
     if let Some(theme) = legacy.theme {
         migrated.appearance.theme = theme;
     }
+    migrated.network.protocol_encryption = ProtocolEncryptionMode::Disabled;
     Ok(migrated)
 }
 
@@ -611,6 +622,10 @@ const fn settings_version() -> u32 {
     SETTINGS_VERSION
 }
 
+const fn disabled_protocol_encryption() -> ProtocolEncryptionMode {
+    ProtocolEncryptionMode::Disabled
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -622,6 +637,7 @@ mod tests {
         AppSettings, CloseBehavior, DEFAULT_MAX_ACTIVE_DOWNLOADS, DEFAULT_MAX_ACTIVE_SEEDS,
         DEFAULT_UPLOAD_LIMIT_KBPS, SETTINGS_VERSION, SeedingMode, Theme, load_or_create, save,
     };
+    use bitquarry_engine::ProtocolEncryptionMode;
 
     #[test]
     fn defaults_match_the_accepted_v03_policy() {
@@ -645,6 +661,10 @@ mod tests {
         assert!(settings.notifications.enabled);
         assert!(!settings.notifications.hide_torrent_names);
         assert!(settings.updates.automatic_checks);
+        assert_eq!(
+            settings.network.protocol_encryption,
+            ProtocolEncryptionMode::Prefer
+        );
 
         let runtime = settings.engine_runtime_settings();
         assert_eq!(runtime.global_rate_limits.download_limit_kbps, None);
@@ -687,6 +707,10 @@ mod tests {
         assert_eq!(migrated.downloads.default_path, legacy_downloads);
         assert_eq!(migrated.seeding.mode, SeedingMode::Disabled);
         assert_eq!(migrated.appearance.theme, Theme::Light);
+        assert_eq!(
+            migrated.network.protocol_encryption,
+            ProtocolEncryptionMode::Disabled
+        );
     }
 
     #[test]
@@ -755,6 +779,33 @@ mod tests {
         assert_eq!(migrated.network.peer_limit_per_torrent, 80);
         assert_eq!(migrated.network.peer_limit_total, 200);
         assert!((49152..=65535).contains(&migrated.network.listen_port));
+        assert_eq!(
+            migrated.network.protocol_encryption,
+            ProtocolEncryptionMode::Disabled
+        );
+    }
+
+    #[test]
+    fn version_three_settings_preserve_plaintext_protocol_behavior() {
+        let temp = tempdir().expect("tempdir");
+        let path = temp.path().join("settings.json");
+        let mut value = serde_json::to_value(AppSettings::defaults(temp.path().join("downloads")))
+            .expect("serialize defaults");
+        value["version"] = serde_json::Value::from(3);
+        value["network"]
+            .as_object_mut()
+            .expect("network object")
+            .remove("protocolEncryption");
+        fs::write(&path, serde_json::to_vec(&value).expect("encode v3")).expect("write v3");
+
+        let migrated = load_or_create(&path, AppSettings::defaults(temp.path().join("downloads")))
+            .expect("migrate v3");
+
+        assert_eq!(migrated.version, SETTINGS_VERSION);
+        assert_eq!(
+            migrated.network.protocol_encryption,
+            ProtocolEncryptionMode::Disabled
+        );
     }
 
     #[test]

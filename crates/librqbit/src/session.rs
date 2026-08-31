@@ -23,7 +23,8 @@ use crate::{
     limits::{Limits, LimitsConfig},
     listen::{Accept, ListenerOptions},
     merge_streams::merge_streams,
-    peer_connection::PeerConnectionOptions,
+    mse::{ProtocolEncryptionMode, negotiate_incoming, torrent_key},
+    peer_connection::{PeerConnectionOptions, PeerTransport},
     read_buf::ReadBuf,
     session_persistence::{SessionPersistenceStore, json::JsonSessionPersistenceStore},
     session_stats::SessionStats,
@@ -154,6 +155,7 @@ pub struct Session {
     pub(crate) disable_pex: bool,
     disable_udp_trackers: bool,
     client_name_and_version: String,
+    protocol_encryption: ProtocolEncryptionMode,
 }
 
 async fn torrent_from_url(
@@ -491,6 +493,9 @@ pub struct SessionOptions {
     /// Override the client name and version used in User-Agent headers and
     /// peer extended handshakes. Defaults to "rqbit X.Y.Z".
     pub client_name_and_version: Option<String>,
+
+    /// BitTorrent MSE/PE policy. This is traffic obfuscation, not anonymity.
+    pub protocol_encryption: ProtocolEncryptionMode,
 }
 
 impl Default for SessionOptions {
@@ -522,6 +527,7 @@ impl Default for SessionOptions {
             disable_local_service_discovery: false,
             ipv4_only: false,
             client_name_and_version: None,
+            protocol_encryption: ProtocolEncryptionMode::Disabled,
         }
     }
 }
@@ -827,6 +833,7 @@ impl Session {
                 disable_pex: opts.disable_pex,
                 disable_udp_trackers: opts.disable_udp_trackers,
                 client_name_and_version,
+                protocol_encryption: opts.protocol_encryption,
 
                 #[cfg(feature = "disable-upload")]
                 _disable_upload: opts.disable_upload,
@@ -926,7 +933,7 @@ impl Session {
         self: Arc<Self>,
         addr: SocketAddr,
         kind: ConnectionKind,
-        mut reader: BoxAsyncReadVectored,
+        reader: BoxAsyncReadVectored,
         writer: BoxAsyncWrite,
     ) -> anyhow::Result<(Arc<TorrentStateLive>, CheckedIncomingConnection)> {
         let rwtimeout = self
@@ -950,12 +957,57 @@ impl Session {
             bail!("Incoming ip {incoming_ip} is not in allowlist");
         }
 
+        let known_hashes = self
+            .db
+            .read()
+            .torrents
+            .values()
+            .map(|torrent| {
+                let info_hash = torrent.info_hash();
+                (torrent_key(&info_hash), info_hash)
+            })
+            .collect();
+        let negotiated = match tokio::time::timeout(
+            rwtimeout,
+            negotiate_incoming(reader, writer, self.protocol_encryption, &known_hashes),
+        )
+        .await
+        {
+            Ok(Ok(negotiated)) => negotiated,
+            Ok(Err(error)) => {
+                self.stats
+                    .counters
+                    .protocol_encryption_failures
+                    .fetch_add(1, Ordering::Relaxed);
+                return Err(error.context("peer protocol negotiation failed"));
+            }
+            Err(_) => {
+                self.stats
+                    .counters
+                    .protocol_encryption_failures
+                    .fetch_add(1, Ordering::Relaxed);
+                bail!("peer protocol negotiation timed out");
+            }
+        };
+        if negotiated.encrypted {
+            self.stats
+                .counters
+                .protocol_encrypted_incoming
+                .fetch_add(1, Ordering::Relaxed);
+        }
+        let expected_info_hash = negotiated.info_hash;
+        let mut reader = negotiated.reader;
+        let writer = negotiated.writer;
         let mut read_buf = ReadBuf::new();
         let h = read_buf
             .read_handshake(&mut reader, rwtimeout)
             .await
             .context("error reading handshake")?;
         trace!("received handshake from {addr}: {:?}", h);
+
+        if expected_info_hash.is_some_and(|expected| expected != h.info_hash) {
+            bail!("MSE info hash did not match the BitTorrent handshake");
+        }
 
         if h.peer_id == self.peer_id {
             bail!("seems like we are connecting to ourselves, ignoring");
@@ -1366,6 +1418,7 @@ impl Session {
                 trackers: trackers.into_iter().collect(),
                 spawner: self.spawner.clone(),
                 peer_id: self.peer_id,
+                protocol_encryption: self.protocol_encryption,
                 storage_factory,
                 options: ManagedTorrentOptions {
                     force_tracker_interval: opts.force_tracker_interval,
@@ -1670,7 +1723,11 @@ impl Session {
             Default::default(),
             peer_rx,
             Some(self.merge_peer_opts(peer_opts)),
-            self.connector.clone(),
+            PeerTransport::new(
+                self.connector.clone(),
+                self.protocol_encryption,
+                self.stats.clone(),
+            ),
             self.client_name_and_version.clone(),
         )
         .await
@@ -1846,8 +1903,9 @@ mod tests {
                 .collect_vec()
         }
 
-        let orig_full_torrent =
-            include_bytes!("../resources/ubuntu-21.04-desktop-amd64.iso.torrent");
+        // Keep the vendored crate self-contained: the normalized crates.io
+        // package does not include rqbit's large upstream Ubuntu fixture.
+        let orig_full_torrent = b"d8:announce24:https://tracker.invalid/4:infod6:lengthi1e4:name8:test.bin12:piece lengthi16384e6:pieces20:01234567890123456789ee";
         let parsed = torrent_from_bytes(&orig_full_torrent[..]).unwrap();
         let parsed_trackers = get_trackers(&parsed);
 

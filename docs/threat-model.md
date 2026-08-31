@@ -33,6 +33,9 @@ API so validation and policy remain BitQuarry-owned.
   paths. Bound and rotate diagnostic files.
 - Verify downloaded pieces before completion and publish checksums for release
   artifacts.
+- Bound the entire MSE/PE negotiation, padding scans, initial payload, and
+  Diffie-Hellman values. Required encryption must reject plaintext and preferred
+  fallback must reconnect through the same transport policy.
 - Never delete downloaded payload automatically. Permanent deletion requires an
   explicit confirmation and must remain inside validated torrent-owned paths.
 - Treat strict proxy mode as a fail-closed network policy and test for direct
@@ -58,10 +61,11 @@ API so validation and policy remain BitQuarry-owned.
 
 ## Current non-goals
 
-BitQuarry 0.5 does not claim anonymity, malicious-content scanning, protocol
-encryption, sandboxing of downloaded files, or protection from a fully
-compromised operating-system account. The user remains responsible for the
-content they download and open.
+BitQuarry does not claim anonymity, malicious-content scanning, sandboxing of
+downloaded files, or protection from a fully compromised operating-system
+account. MSE/PE support only obfuscates peer traffic and provides neither peer
+authentication nor modern confidentiality. The user remains responsible for
+the content they download and open. Published v0.5 packages predate MSE/PE.
 
 The hermetic loopback lab observes process-level TCP, SOCKS5 destination, and
 UDP behavior. It does not replace an elevated packet capture, a real-router

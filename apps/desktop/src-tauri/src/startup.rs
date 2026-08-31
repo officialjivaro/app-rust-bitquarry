@@ -66,6 +66,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn Error>> {
         .then_some(effective_network.listen_port);
     config.socks_proxy_url = effective_network.proxy_url.clone();
     config.disable_udp_trackers = !effective_network.udp_trackers;
+    config.protocol_encryption = effective_network.protocol_encryption;
     config.blocklist_url = prepared_blocklist.engine_url;
     config.peer_limit_per_torrent = effective_network.peer_limit_per_torrent;
     config.peer_limit_total = effective_network.peer_limit_total;

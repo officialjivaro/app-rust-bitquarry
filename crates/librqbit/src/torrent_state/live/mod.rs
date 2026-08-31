@@ -89,7 +89,7 @@ use crate::{
     file_ops::FileOps,
     limits::Limits,
     peer_connection::{
-        PeerConnection, PeerConnectionHandler, PeerConnectionOptions, WriterRequest,
+        PeerConnection, PeerConnectionHandler, PeerConnectionOptions, PeerTransport, WriterRequest,
     },
     piece_tracker::{AcquireRequest, AcquireResult, PieceTracker},
     session::CheckedIncomingConnection,
@@ -443,10 +443,13 @@ impl TorrentStateLive {
                 "[{}][addr={}]manage_incoming_peer",
                 self.shared.id, checked_peer.addr
             ),
-            aframe!(
-                self.clone()
-                    .task_manage_incoming_peer(checked_peer, counters, tx, rx, permits)
-            ),
+            aframe!(self.clone().task_manage_incoming_peer(
+                checked_peer,
+                counters,
+                tx,
+                rx,
+                permits
+            )),
         );
         Ok(AddIncomingPeerResult::Added)
     }
@@ -515,7 +518,11 @@ impl TorrentStateLive {
             &handler,
             Some(options),
             self.shared.spawner.clone(),
-            self.shared.connector.clone(),
+            PeerTransport::new(
+                self.shared.connector.clone(),
+                self.shared.protocol_encryption,
+                self.session_stats.clone(),
+            ),
         );
         let requester = handler.task_peer_chunk_requester();
 
@@ -580,7 +587,11 @@ impl TorrentStateLive {
             &handler,
             Some(options),
             state.shared.spawner.clone(),
-            state.shared.connector.clone(),
+            PeerTransport::new(
+                state.shared.connector.clone(),
+                state.shared.protocol_encryption,
+                state.session_stats.clone(),
+            ),
         );
         let requester = aframe!(
             handler

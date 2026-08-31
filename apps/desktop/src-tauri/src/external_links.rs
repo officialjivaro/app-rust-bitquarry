@@ -16,7 +16,7 @@ impl ExternalAction {
     pub const fn url(self) -> &'static str {
         match self {
             Self::Jtorrent => "https://jtorrent.net/",
-            Self::Downloads => "https://jtorrent.net/bitquarry/downloads/",
+            Self::Downloads => "https://www.jtorrent.net/software/bitquarry/",
             Self::Donate => "https://jtorrent.net/donate",
             Self::Proxies => "https://jtorrent.net/proxies",
             Self::Vpn => "https://jtorrent.net/vpn",
@@ -44,10 +44,19 @@ mod tests {
             ExternalAction::Vpn,
         ];
         for action in actions {
-            assert!(action.url().starts_with("https://jtorrent.net/"));
+            let parsed = url::Url::parse(action.url()).expect("allowlisted URL");
+            assert_eq!(parsed.scheme(), "https");
+            assert!(matches!(
+                parsed.host_str(),
+                Some("jtorrent.net" | "www.jtorrent.net")
+            ));
             assert!(!action.url().contains('?'));
             assert!(!action.url().contains('#'));
         }
         assert_eq!(ExternalAction::Donate.url(), "https://jtorrent.net/donate");
+        assert_eq!(
+            ExternalAction::Downloads.url(),
+            "https://www.jtorrent.net/software/bitquarry/"
+        );
     }
 }

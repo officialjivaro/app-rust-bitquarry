@@ -15,6 +15,6 @@ pub use api::{
     PeerStats, QueueMove, RemoveOptions, SeedingPolicy, TorrentRateLimits, TransferProgress,
     TransferSpeeds,
 };
-pub use config::EngineConfig;
+pub use config::{EngineConfig, ProtocolEncryptionMode};
 pub use error::EngineError;
 pub use runtime::{Engine, EngineHandle};

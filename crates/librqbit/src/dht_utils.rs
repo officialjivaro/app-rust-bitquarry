@@ -1,4 +1,4 @@
-use std::{collections::HashSet, net::SocketAddr, sync::Arc};
+use std::{collections::HashSet, net::SocketAddr};
 
 use anyhow::Context;
 use buffers::ByteBufOwned;
@@ -7,8 +7,9 @@ use librqbit_core::torrent_metainfo::TorrentMetaV1Info;
 use tracing::{Instrument, debug, debug_span};
 
 use crate::{
-    peer_connection::PeerConnectionOptions, peer_info_reader, spawn_utils::BlockingSpawner,
-    stream_connect::StreamConnector,
+    peer_connection::{PeerConnectionOptions, PeerTransport},
+    peer_info_reader,
+    spawn_utils::BlockingSpawner,
 };
 use librqbit_core::hash_id::Id20;
 
@@ -33,7 +34,7 @@ pub async fn read_metainfo_from_peer_receiver<A: Stream<Item = SocketAddr> + Unp
     initial_addrs: Vec<SocketAddr>,
     addrs_stream: A,
     peer_connection_options: Option<PeerConnectionOptions>,
-    connector: Arc<StreamConnector>,
+    transport: PeerTransport,
     client_name_and_version: String,
 ) -> ReadMetainfoResult<A> {
     let mut seen = HashSet::<SocketAddr>::new();
@@ -43,7 +44,7 @@ pub async fn read_metainfo_from_peer_receiver<A: Stream<Item = SocketAddr> + Unp
 
     let read_info_guarded = |addr| {
         let semaphore = &semaphore;
-        let connector = connector.clone();
+        let transport = transport.clone();
         let client_name_and_version = client_name_and_version.clone();
         async move {
             let token = semaphore.acquire().await?;
@@ -55,7 +56,7 @@ pub async fn read_metainfo_from_peer_receiver<A: Stream<Item = SocketAddr> + Unp
                 // This shouldn't be called anyway as we aren't reading/writing to disk, so it's
                 // ok not to use a shared one.
                 BlockingSpawner::new(1),
-                connector,
+                transport,
                 client_name_and_version,
             )
             .instrument(debug_span!("read_metainfo_from_peer", ?addr))
@@ -144,7 +145,15 @@ mod tests {
             Vec::new(),
             peer_rx,
             None,
-            Arc::new(StreamConnector::new(Default::default()).await.unwrap()),
+            PeerTransport::new(
+                Arc::new(
+                    crate::stream_connect::StreamConnector::new(Default::default())
+                        .await
+                        .unwrap(),
+                ),
+                crate::ProtocolEncryptionMode::Disabled,
+                Arc::new(crate::session_stats::SessionStats::default()),
+            ),
             crate::client_name_and_version().to_owned(),
         )
         .await

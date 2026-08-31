@@ -1,6 +1,6 @@
 # BitQuarry build plan
 
-Status: v0.5 completed on 2026-08-24; v1.0 transport hardening is next
+Status: v0.5 released; v1.0 transport hardening implemented and locally verified on 2026-08-31, not yet released
 
 This document is the canonical roadmap after the v0.2 recovery. It records
 product decisions separately from implemented behavior so release notes and the
@@ -146,7 +146,7 @@ are separate from Windows Authenticode.
 Planned public endpoints:
 
 - `https://jtorrent.net/bitquarry/updates/latest.json`
-- `https://jtorrent.net/bitquarry/downloads/`
+- `https://www.jtorrent.net/software/bitquarry/`
 - `https://jtorrent.net/donate`
 - `https://jtorrent.net/proxies`
 - `https://jtorrent.net/vpn`
@@ -175,20 +175,27 @@ health with recovery, fail-closed blocklist routing, and deterministic
 port-mapping lease tests. Real-router and elevated packet-capture evidence
 remain separate manual checks.
 
-## Milestone 4: v1.0 transport hardening
+## Milestone 4: v1.0 transport hardening — source implementation complete 2026-08-31
 
 The maintained librqbit patch now enforces exact per-torrent and total peer
-connection limits. It does not provide BitTorrent MSE/PE protocol encryption.
-Implement encryption through a small, auditable transport extension or
-maintained patch rather than replacing the entire engine.
+connection limits and provides a bounded MSE/PE transport extension without
+replacing the engine.
 
 Encryption modes are disabled, prefer encrypted with plaintext fallback, and
 require encrypted. The UI and documentation describe protocol encryption as
 traffic obfuscation, not anonymity, identity protection, or a VPN.
 
-Before v1.0, complete real-swarm compatibility tests, proxy leak tests,
-malicious metainfo/path tests, updater rollback and corruption tests, clean
-installer/portable smoke tests, and resource-budget verification.
+New installs default to preferred encryption. Existing v0-v3 settings migrate
+to disabled. TCP and uTP required-mode transfers, strict SOCKS preferred-mode
+retry behavior, Transmission 4.1.3 interoperability, and a bounded Ubuntu
+public-swarm piece check pass. The manual external checks retain no payload and
+do not run in CI.
+
+Before v1.0, complete broader real-swarm compatibility tests, elevated proxy
+leak validation, updater rollback and corruption tests, clean installer smoke
+tests, and the remaining process-tree/startup resource measurements. The local
+source qualification, including portable compilation and size budgets, is
+recorded in [docs/evidence/v1-transport-source.md](evidence/v1-transport-source.md).
 
 ## Lightweight budgets
 
@@ -216,10 +223,12 @@ explicit performance exception, not an unmeasured claim.
 
 ## Immediate implementation order
 
-1. Run the v1.0 protocol-encryption design spike without changing the public
-   transport defaults.
-2. Complete malicious-peer and real-swarm compatibility coverage.
-3. Perform optional elevated packet-capture and real-router validation on
+1. Confirm the hosted supply-chain policy after the source milestone reaches
+   `main`; local formatting, linting, tests, frontend checks, portable compile,
+   and size budgets are complete.
+2. Perform optional elevated packet-capture and real-router validation on
    representative hardware.
-4. Re-measure executable size, warm startup, idle CPU, and process-tree memory
+3. Re-measure executable size, warm startup, idle CPU, and process-tree memory
    before setting v1.0 budgets.
+4. Publish v1.0 only through a separate release decision; keep the current
+   complete release plus up to three previous complete rollback versions.

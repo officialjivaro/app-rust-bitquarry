@@ -241,6 +241,10 @@ version = "0.10"
 [dependencies.regex]
 version = "1"
 
+[dependencies.rc4]
+version = "0.2.0"
+features = ["zeroize"]
+
 [dependencies.reqwest]
 version = "0.13"
 features = [
@@ -273,6 +277,12 @@ version = "3"
 version = "9.0.1"
 default-features = false
 package = "librqbit-sha1-wrapper"
+
+[dependencies.sha1]
+version = "0.10.7"
+
+[dependencies.num-bigint]
+version = "0.5.1"
 
 [dependencies.size_format]
 version = "1"

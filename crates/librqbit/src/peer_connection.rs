@@ -4,7 +4,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{Error, Result, session::CheckedIncomingConnection, stream_connect::ConnectionKind};
+use crate::{
+    Error, ProtocolEncryptionMode, Result, mse::negotiate_outgoing,
+    session::CheckedIncomingConnection, session_stats::SessionStats,
+    stream_connect::ConnectionKind,
+};
 use buffers::{ByteBuf, ByteBufOwned};
 use futures::TryFutureExt;
 use librqbit_core::{
@@ -79,6 +83,27 @@ pub struct PeerConnectionOptions {
     pub keep_alive_interval: Option<Duration>,
 }
 
+#[derive(Clone)]
+pub(crate) struct PeerTransport {
+    connector: Arc<StreamConnector>,
+    protocol_encryption: ProtocolEncryptionMode,
+    session_stats: Arc<SessionStats>,
+}
+
+impl PeerTransport {
+    pub(crate) fn new(
+        connector: Arc<StreamConnector>,
+        protocol_encryption: ProtocolEncryptionMode,
+        session_stats: Arc<SessionStats>,
+    ) -> Self {
+        Self {
+            connector,
+            protocol_encryption,
+            session_stats,
+        }
+    }
+}
+
 pub(crate) struct PeerConnection<H> {
     handler: H,
     addr: SocketAddr,
@@ -86,7 +111,7 @@ pub(crate) struct PeerConnection<H> {
     peer_id: Id20,
     options: PeerConnectionOptions,
     spawner: BlockingSpawner,
-    connector: Arc<StreamConnector>,
+    transport: PeerTransport,
 }
 
 #[cfg(not(feature = "miri"))]
@@ -128,7 +153,7 @@ impl<H: PeerConnectionHandler> PeerConnection<H> {
         handler: H,
         options: Option<PeerConnectionOptions>,
         spawner: BlockingSpawner,
-        connector: Arc<StreamConnector>,
+        transport: PeerTransport,
     ) -> Self {
         PeerConnection {
             handler,
@@ -137,7 +162,7 @@ impl<H: PeerConnectionHandler> PeerConnection<H> {
             peer_id,
             spawner,
             options: options.unwrap_or_default(),
-            connector,
+            transport,
         }
     }
 
@@ -217,12 +242,59 @@ impl<H: PeerConnectionHandler> PeerConnection<H> {
             .unwrap_or_else(|| Duration::from_secs(10));
 
         let now = Instant::now();
-        let (ckind, mut read, mut write) = with_timeout(
+        let (initial_kind, read, write) = with_timeout(
             "connecting",
             connect_timeout,
-            self.connector.connect(self.addr),
+            self.transport.connector.connect(self.addr),
         )
         .await?;
+
+        let (ckind, mut read, mut write) = match self.transport.protocol_encryption {
+            ProtocolEncryptionMode::Disabled => (initial_kind, read, write),
+            ProtocolEncryptionMode::Prefer | ProtocolEncryptionMode::Require => match with_timeout(
+                "protocol encryption negotiation",
+                rwtimeout,
+                negotiate_outgoing(read, write, self.info_hash).map_err(Error::Anyhow),
+            )
+            .await
+            {
+                Ok(negotiated) => {
+                    self.transport
+                        .session_stats
+                        .counters
+                        .protocol_encrypted_outgoing
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    (initial_kind, negotiated.reader, negotiated.writer)
+                }
+                Err(error)
+                    if self.transport.protocol_encryption == ProtocolEncryptionMode::Prefer =>
+                {
+                    debug!(
+                        ?error,
+                        "encrypted peer negotiation failed; reconnecting once in plaintext"
+                    );
+                    self.transport
+                        .session_stats
+                        .counters
+                        .protocol_plaintext_fallbacks
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    with_timeout(
+                        "connecting for plaintext fallback",
+                        connect_timeout,
+                        self.transport.connector.connect(self.addr),
+                    )
+                    .await?
+                }
+                Err(error) => {
+                    self.transport
+                        .session_stats
+                        .counters
+                        .protocol_encryption_failures
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    return Err(error);
+                }
+            },
+        };
 
         async move {
             self.handler.on_connected(now.elapsed());

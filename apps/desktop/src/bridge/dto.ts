@@ -63,8 +63,10 @@ export type UpdateAction = 'install' | 'open-downloads';
 export type NetworkServiceState = 'disabled' | 'pending' | 'active' | 'error';
 export type BlocklistState = 'disabled' | 'loaded' | 'last-known-good' | 'error';
 export type ProxyHealthState = 'disabled' | 'checking' | 'available' | 'authentication-failed' | 'unreachable';
+export type ProtocolEncryptionMode = 'disabled' | 'prefer' | 'require';
 
 export interface NetworkSettings {
+  protocolEncryption: ProtocolEncryptionMode;
   incomingConnections: boolean;
   listenPort: number;
   dht: boolean;

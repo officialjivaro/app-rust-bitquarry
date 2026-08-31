@@ -8,6 +8,7 @@ import { AppState } from './app-state.svelte';
 beforeEach(() => window.localStorage.clear());
 
 const networkSettings: NetworkSettings = {
+  protocolEncryption: 'prefer',
   incomingConnections: true,
   listenPort: 52143,
   dht: true,
@@ -129,7 +130,7 @@ test('ignores an older snapshot delivered after a newer one', async () => {
       network: networkStatus,
       distribution: 'portable' as const,
       settings: {
-        version: 3,
+        version: 4,
         downloads: { defaultPath: 'C:\\Downloads' },
         bandwidth: { downloadLimitKbps: null, uploadLimitKbps: 100 },
         queue: { maxActiveDownloads: 3, maxActiveSeeds: 5 },
@@ -157,7 +158,7 @@ test('ignores an older snapshot delivered after a newer one', async () => {
       network: networkStatus,
       distribution: 'portable',
       settings: {
-        version: 3,
+        version: 4,
         downloads: { defaultPath: 'D:\\Wrong' },
         bandwidth: { downloadLimitKbps: null, uploadLimitKbps: 100 },
         queue: { maxActiveDownloads: 3, maxActiveSeeds: 5 },

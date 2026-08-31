@@ -36,8 +36,11 @@ It must not grow tracker, peer-wire, or piece-selection logic.
 
 The engine uses a narrowly vendored librqbit 9.0.1 source patch for controls the
 upstream session API does not expose completely: a session-wide peer semaphore,
-an explicit PEX switch, and UDP-tracker filtering. Peer TCP and HTTP(S) tracker
-requests share the configured SOCKS5h endpoint without direct peer fallback.
+an explicit PEX switch, UDP-tracker filtering, TCP/uTP listener selection, and
+bounded MSE/PE negotiation. Peer TCP and HTTP(S) tracker requests share the
+configured SOCKS5h endpoint without direct peer fallback. An encryption retry
+re-enters that same connector, so strict SOCKS routing cannot silently become a
+direct TCP connection.
 
 Desktop integration is split into typed services for activation validation,
 lifecycle transitions, tray/autostart behavior, notifications, distribution

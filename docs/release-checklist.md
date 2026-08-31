@@ -16,6 +16,10 @@
 - [ ] `.torrent` and `magnet` defaults/UserChoice values remain unchanged
 - [ ] portable launch creates no handler registry entries
 - [ ] uninstall preserves `%USERPROFILE%\Jivaro\BitQuarry` and downloaded data
+- [ ] required MSE/PE downloads and verifies pieces over TCP and uTP
+- [ ] preferred-mode plaintext retry remains on the configured SOCKS route
+- [ ] a maintained external client and one bounded legal public swarm pass the
+      manual interoperability check; no payload is retained and no test seeding continues
 
 ## Supply chain and packaging
 
@@ -29,6 +33,12 @@
       release plus up to three prior complete rollback releases; no older set
       is removed without an explicit inventory and decision
 - [ ] unsigned packages clearly disclose Unknown Publisher behavior and publish SHA-256 checksums
+- [ ] the canonical product page is `https://www.jtorrent.net/software/bitquarry/`
+      and links to the exact version being published
+- [ ] GitHub Releases and the canonical product page expose the same complete
+      package set and matching SHA-256 values for that exact version
+- [ ] the current complete release and no more than three previous complete
+      versions remain available for rollback
 - [ ] update artifacts and metadata have a valid application-update signature when automatic updates are enabled
 - [ ] production update metadata and artifact URLs use HTTPS only
 - [ ] valid local signed fixture is accepted; invalid signature, malformed/missing

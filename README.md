@@ -2,6 +2,23 @@
 
 BitQuarry is a lightweight, Windows-first BitTorrent desktop downloader built with Rust, Tauri, Svelte, and TypeScript.
 
+## Official downloads and support
+
+The canonical BitQuarry product page is
+[jtorrent.net/software/bitquarry](https://www.jtorrent.net/software/bitquarry/).
+Immutable source releases and their assets are also available through
+[GitHub Releases](https://github.com/officialjivaro/app-rust-bitquarry/releases/latest).
+The current public build supports Windows 10 and 11 on x64; Linux and macOS are
+not yet supported. Windows packages are currently unsigned with Authenticode,
+so Windows may display Unknown Publisher or SmartScreen warnings. Verify the
+published SHA-256 checksum before running a downloaded package.
+
+See the [security policy](SECURITY.md), [MIT](LICENSE-MIT) and
+[Apache-2.0](LICENSE-APACHE) license terms,
+[issue tracker](https://github.com/officialjivaro/app-rust-bitquarry/issues),
+and [current release](https://github.com/officialjivaro/app-rust-bitquarry/releases/latest)
+before installing or reporting a problem.
+
 ## Current build
 
 BitQuarry 0.5 is a lightweight Windows application available as a per-user
@@ -18,7 +35,7 @@ restart; completed downloads seed at a configurable 100 kbps default upload
 cap. Removal keeps payload and managed metainfo unless the user explicitly
 selects permanent deletion.
 
-Networking controls include a stable configurable incoming TCP port, DHT, PEX,
+Networking controls include a stable configurable incoming TCP/uTP port, DHT, PEX,
 LSD, independent UPnP and NAT-PMP mappings, exact per-torrent and total peer
 caps, and bounded local/HTTPS IP blocklists with a last-known-good cache. SOCKS5
 peer and HTTP(S) tracker proxying supports optional authentication stored in
@@ -27,8 +44,13 @@ proxy is active and disables DHT, LSD, UDP trackers, incoming listening, port
 mapping, and update networking. An endpoint-only proxy health check reports
 availability and authentication failures without contacting a third-party
 target. Hermetic loopback tests verify remote tracker DNS and the absence of
-direct peer, tracker, and UDP fallback. Protocol encryption and v2-only
-torrents remain deferred.
+direct peer, tracker, and UDP fallback. Current source adds BitTorrent MSE/PE
+protocol-encryption modes for disabled, preferred with one same-route plaintext
+retry, and encrypted-only operation. New installs prefer encryption while
+existing settings retain plaintext behavior during migration. MSE/PE is traffic
+obfuscation, not anonymity, confidentiality, or a replacement for a VPN. The
+published v0.5 packages do not yet include this source milestone. BitTorrent
+v2-only torrents remain deferred.
 
 Desktop integration includes drag-and-drop, single-instance activation, browser
 magnet links, Open With registration for `.torrent`, tray controls,

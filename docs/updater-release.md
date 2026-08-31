@@ -85,8 +85,9 @@ the local hashes, the installer URL in `latest.json` is HTTPS, and the endpoint
 returns the JSON body without redirects to an insecure scheme. Keep the private
 key local; jtorrent.net receives only public artifacts.
 
-Version 0.3 has no updater, so keep a current installer on the normal downloads
-page for a one-time manual upgrade. Automatic signed updates are available to
+Version 0.3 has no updater, so keep a current installer on the
+[canonical BitQuarry product page](https://www.jtorrent.net/software/bitquarry/)
+for a one-time manual upgrade. Automatic signed updates are available to
 installed versions beginning with 0.4.
 
 Keep the current complete portable and installed release set plus up to three

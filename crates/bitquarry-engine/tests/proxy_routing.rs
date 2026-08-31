@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bitquarry_engine::{AddRequest, DownloadSource, Engine, EngineConfig};
+use bitquarry_engine::{AddRequest, DownloadSource, Engine, EngineConfig, ProtocolEncryptionMode};
 use librqbit::{CreateTorrentOptions, create_torrent, spawn_utils::BlockingSpawner};
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -284,4 +284,81 @@ async fn unavailable_proxy_receives_attempts_without_direct_target_fallback() {
 
     engine.shutdown().await.unwrap();
     proxy_task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn preferred_encryption_retries_plaintext_through_the_same_socks_proxy() {
+    let temp = TempDir::new().unwrap();
+    let direct_peer = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let peer_port = direct_peer.local_addr().unwrap().port();
+    let proxy = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let proxy_port = proxy.local_addr().unwrap().port();
+    let encrypted_attempts = Arc::new(AtomicUsize::new(0));
+    let plaintext_attempts = Arc::new(AtomicUsize::new(0));
+    let encrypted_observed = encrypted_attempts.clone();
+    let plaintext_observed = plaintext_attempts.clone();
+    let proxy_task = tokio::spawn(async move {
+        for attempt in 0..2 {
+            let (mut stream, _) = proxy.accept().await.unwrap();
+            let mut greeting = [0u8; 2];
+            stream.read_exact(&mut greeting).await.unwrap();
+            let mut methods = vec![0u8; usize::from(greeting[1])];
+            stream.read_exact(&mut methods).await.unwrap();
+            stream.write_all(&[0x05, 0x00]).await.unwrap();
+
+            let mut header = [0u8; 4];
+            stream.read_exact(&mut header).await.unwrap();
+            assert_eq!(&header, &[0x05, 0x01, 0x00, 0x01]);
+            let mut destination = [0u8; 6];
+            stream.read_exact(&mut destination).await.unwrap();
+            assert_eq!(&destination[..4], &[127, 0, 0, 1]);
+            assert_eq!(
+                u16::from_be_bytes([destination[4], destination[5]]),
+                peer_port
+            );
+            stream
+                .write_all(&[0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 0])
+                .await
+                .unwrap();
+
+            if attempt == 0 {
+                let mut dh_public = [0u8; 96];
+                stream.read_exact(&mut dh_public).await.unwrap();
+                assert_ne!(&dh_public[..20], b"\x13BitTorrent protocol");
+                encrypted_observed.fetch_add(1, Ordering::SeqCst);
+            } else {
+                let mut protocol = [0u8; 20];
+                stream.read_exact(&mut protocol).await.unwrap();
+                assert_eq!(&protocol, b"\x13BitTorrent protocol");
+                plaintext_observed.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+    });
+
+    let (_, info_hash) = tiny_torrent(&temp, Vec::new()).await;
+    let mut config = strict_config(&temp, proxy_port);
+    config.protocol_encryption = ProtocolEncryptionMode::Prefer;
+    config.metadata_timeout = Duration::from_secs(3);
+    let mut engine = Engine::start(config).await.unwrap();
+    let magnet =
+        format!("magnet:?xt=urn:btih:{info_hash}&dn=proxy-fallback.bin&x.pe=127.0.0.1:{peer_port}");
+    let _ = engine
+        .handle()
+        .inspect(DownloadSource::Magnet(magnet))
+        .await;
+
+    tokio::time::timeout(STEP_TIMEOUT, proxy_task)
+        .await
+        .expect("SOCKS proxy did not receive both peer attempts")
+        .unwrap();
+    assert_eq!(encrypted_attempts.load(Ordering::SeqCst), 1);
+    assert_eq!(plaintext_attempts.load(Ordering::SeqCst), 1);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(150), direct_peer.accept())
+            .await
+            .is_err(),
+        "plaintext retry bypassed the SOCKS5 proxy"
+    );
+
+    engine.shutdown().await.unwrap();
 }

@@ -357,7 +357,7 @@ fn session_options(config: &EngineConfig) -> SessionOptions {
                 folder: Some(config.state_dir.join("session")),
             }),
         listen: listen_port.map(|port| ListenerOptions {
-            mode: ListenerMode::TcpOnly,
+            mode: ListenerMode::TcpAndUtp,
             listen_addr: ([0, 0, 0, 0], port).into(),
             announce_port: Some(port),
             enable_upnp_port_forwarding: false,
@@ -373,6 +373,7 @@ fn session_options(config: &EngineConfig) -> SessionOptions {
         disable_local_service_discovery: !config.enable_lsd,
         disable_pex: !config.enable_pex,
         disable_udp_trackers: config.disable_udp_trackers,
+        protocol_encryption: config.protocol_encryption,
         blocklist_url: config.blocklist_url.clone(),
         peer_limit: Some(config.peer_limit_per_torrent),
         total_peer_limit: Some(config.peer_limit_total),
@@ -1489,6 +1490,7 @@ mod validation_tests {
         config.listen_port = None;
         config.socks_proxy_url = Some("socks5h://proxy.example:1080".into());
         config.disable_udp_trackers = true;
+        config.protocol_encryption = crate::ProtocolEncryptionMode::Require;
         config.peer_limit_per_torrent = 80;
         config.peer_limit_total = 200;
 
@@ -1499,6 +1501,10 @@ mod validation_tests {
         assert!(options.disable_local_service_discovery);
         assert!(options.disable_pex);
         assert!(options.disable_udp_trackers);
+        assert_eq!(
+            options.protocol_encryption,
+            crate::ProtocolEncryptionMode::Require
+        );
         assert_eq!(options.peer_limit, Some(80));
         assert_eq!(options.total_peer_limit, Some(200));
         assert_eq!(

@@ -184,6 +184,7 @@ pub struct ManagedTorrentShared {
     pub(crate) spawner: BlockingSpawner,
     pub trackers: HashSet<url::Url>,
     pub peer_id: Id20,
+    pub(crate) protocol_encryption: crate::ProtocolEncryptionMode,
     pub span: tracing::Span,
     pub(crate) options: ManagedTorrentOptions,
     pub(crate) connector: Arc<StreamConnector>,

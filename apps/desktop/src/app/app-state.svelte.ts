@@ -54,7 +54,7 @@ const EMPTY_AGGREGATE: AggregateStats = {
   activeTorrents: 0
 };
 const EMPTY_SETTINGS: AppSettings = {
-  version: 3,
+  version: 4,
   downloads: { defaultPath: '' },
   bandwidth: { downloadLimitKbps: null, uploadLimitKbps: 100 },
   queue: { maxActiveDownloads: 3, maxActiveSeeds: 5 },
@@ -64,6 +64,7 @@ const EMPTY_SETTINGS: AppSettings = {
   notifications: { enabled: true, hideTorrentNames: false },
   updates: { automaticChecks: true },
   network: {
+    protocolEncryption: 'prefer',
     incomingConnections: true,
     listenPort: 49152,
     dht: true,

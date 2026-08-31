@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AppSettings, CloseBehavior, NetworkSettings, NetworkStatus, SeedingMode, Theme } from '../bridge';
+  import type { AppSettings, CloseBehavior, NetworkSettings, NetworkStatus, ProtocolEncryptionMode, SeedingMode, Theme } from '../bridge';
   import Icon from './Icon.svelte';
 
   interface Props {
@@ -32,6 +32,7 @@
   let notificationsEnabled = $state(true);
   let hideTorrentNames = $state(false);
   let automaticUpdateChecks = $state(true);
+  let protocolEncryption = $state<ProtocolEncryptionMode>('prefer');
   let incomingConnections = $state(true);
   let listenPort = $state('49152');
   let dht = $state(true);
@@ -69,6 +70,7 @@
       notificationsEnabled = settings.notifications.enabled;
       hideTorrentNames = settings.notifications.hideTorrentNames;
       automaticUpdateChecks = settings.updates.automaticChecks;
+      protocolEncryption = settings.network.protocolEncryption;
       incomingConnections = settings.network.incomingConnections;
       listenPort = settings.network.listenPort.toString();
       dht = settings.network.dht;
@@ -117,6 +119,7 @@
       const ratio = Number(ratioLimit);
       if (!Number.isFinite(ratio) || ratio < 0.1 || ratio > 1000) throw new Error('Seed ratio must be between 0.1 and 1000.');
       const network: NetworkSettings = {
+        protocolEncryption,
         incomingConnections,
         listenPort: integer(listenPort, 'Listen port', 65535),
         dht,
@@ -180,6 +183,8 @@
         <section><h3>Seeding</h3><label>Default policy<select bind:value={seedingMode}><option value="unlimited">Seed indefinitely</option><option value="disabled">Do not seed</option><option value="ratio">Stop at ratio</option><option value="time">Stop after time</option></select></label>{#if seedingMode === 'ratio'}<label>Ratio target<input type="number" min="0.1" step="0.1" bind:value={ratioLimit} /></label>{:else if seedingMode === 'time'}<label>Minutes<input type="number" min="1" bind:value={timeLimit} /></label>{/if}</section>
         <section>
           <div class="section-heading"><div><h3>Network</h3><p>Changes apply after restart.</p></div>{#if networkStatus.restartRequired}<span class="restart-badge">Restart required</span>{/if}</div>
+          <label class="encryption-setting">Peer protocol encryption<select bind:value={protocolEncryption}><option value="disabled">Disabled</option><option value="prefer">Prefer encrypted (recommended)</option><option value="require">Require encrypted</option></select></label>
+          <p class="policy-note">MSE/PE disguises peer traffic. It does not provide anonymity, confidentiality, or replace a VPN. Require mode rejects peers that only support plaintext.</p>
           <div class="grid"><label>Listen port<input type="number" min="1024" max="65535" bind:value={listenPort} /></label><label>Peers per torrent<input type="number" min="1" max="5000" bind:value={peerLimitPerTorrent} /></label><label>Total peers<input type="number" min="1" max="5000" bind:value={peerLimitTotal} /></label></div>
           <div class="toggle-grid">
             <label class="toggle"><input type="checkbox" bind:checked={incomingConnections} /><span>Incoming connections</span></label>
@@ -190,7 +195,7 @@
             <label class="toggle"><input type="checkbox" bind:checked={natPmp} disabled={!incomingConnections} /><span>NAT-PMP port mapping</span></label>
           </div>
           <div class="runtime-status">
-            <span>Listening: {networkStatus.incomingConnectionsActive ? `TCP ${networkStatus.listenPort}` : 'off'}</span>
+            <span>Listening: {networkStatus.incomingConnectionsActive ? `TCP/uTP ${networkStatus.listenPort}` : 'off'}</span>
             <span>DHT: {networkStatus.dhtActive ? 'on' : 'off'}</span>
             <span>PEX: {networkStatus.pexActive ? 'on' : 'off'}</span>
             <span>LSD: {networkStatus.lsdActive ? 'on' : 'off'}</span>
@@ -225,5 +230,5 @@
 {/if}
 
 <style>
-  .backdrop{position:fixed;z-index:110;inset:0;display:grid;place-items:center;padding:18px;background:var(--backdrop)}.modal{width:min(680px,100%);max-height:calc(100dvh - 36px);display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--border-strong);border-radius:var(--radius-xl);background:var(--surface-overlay);box-shadow:var(--shadow-modal)}header{display:grid;grid-template-columns:42px 1fr auto;align-items:center;gap:11px;padding:17px 20px;border-bottom:1px solid var(--border-subtle)}header>span{width:38px;height:38px;display:grid;place-items:center;border:1px solid var(--accent-border);border-radius:11px;background:var(--accent-soft);color:var(--accent-text)}header p{margin:0;color:var(--text-faint);font-size:9px;text-transform:uppercase;letter-spacing:.1em}h2{margin:2px 0 0;color:var(--text-strong);font-size:16px}header button{width:31px;height:31px;display:grid;place-items:center;border:0;background:transparent;color:var(--text-muted)}form{padding:4px 20px 20px;overflow:auto}section{padding:14px 0;border-bottom:1px solid var(--border-subtle)}h3{margin:0 0 9px;color:var(--text-strong);font-size:11px}section>p,.section-heading p{margin:-5px 0 9px;color:var(--text-faint);font-size:9px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}label{display:grid;gap:6px;color:var(--text-muted);font-size:10px;font-weight:650}input,select{width:100%;height:36px;padding:0 10px;border:1px solid var(--border-default);border-radius:var(--radius-md);outline:0;background:var(--surface-input);color:var(--text-strong);font-size:10.5px}.toggle-grid{display:grid;grid-template-columns:1fr 1fr;column-gap:14px}.toggle{grid-template-columns:auto 1fr;align-items:center;margin-top:10px}.toggle input{width:16px;height:16px;padding:0}.toggle input:disabled+span{opacity:.5}.folder-field{display:grid;grid-template-columns:1fr auto;gap:7px}.folder-field button,footer button,.check-update,.credential-row button{padding:0 12px;border:1px solid var(--border-default);border-radius:var(--radius-md);background:var(--surface-raised);color:var(--text-default);font-size:10px;font-weight:650}.check-update{height:34px;margin-top:10px}.section-heading{display:flex;justify-content:space-between;align-items:flex-start}.restart-badge{padding:4px 7px;border:1px solid var(--accent-border);border-radius:999px;background:var(--accent-soft);color:var(--accent-text);font-size:9px;font-weight:700}.runtime-status{display:flex;flex-wrap:wrap;gap:5px;margin-top:11px}.runtime-status span{padding:4px 6px;border-radius:5px;background:var(--surface-raised);color:var(--text-faint);font-size:8.5px}.proxy-fields{margin-top:11px}.credential-row{display:flex;align-items:center;gap:7px;margin-top:11px}.credential-row div{display:grid;flex:1;gap:2px}.credential-row strong{color:var(--text-muted);font-size:10px}.credential-row span{color:var(--text-faint);font-size:9px}.credential-row button{height:32px}.policy-note,.status-line{margin:10px 0 0!important;padding:8px;border-radius:var(--radius-md);background:var(--surface-raised);line-height:1.45}.status-error{color:var(--danger)!important}.validation{color:var(--danger);font-size:10px}footer{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}footer button{height:36px}.confirm{min-width:112px;border-color:transparent!important;background:var(--accent)!important;color:#fff!important}@media(max-width:600px){.grid,.toggle-grid{grid-template-columns:1fr}.credential-row{align-items:stretch;flex-direction:column}}
+  .backdrop{position:fixed;z-index:110;inset:0;display:grid;place-items:center;padding:18px;background:var(--backdrop)}.modal{width:min(680px,100%);max-height:calc(100dvh - 36px);display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--border-strong);border-radius:var(--radius-xl);background:var(--surface-overlay);box-shadow:var(--shadow-modal)}header{display:grid;grid-template-columns:42px 1fr auto;align-items:center;gap:11px;padding:17px 20px;border-bottom:1px solid var(--border-subtle)}header>span{width:38px;height:38px;display:grid;place-items:center;border:1px solid var(--accent-border);border-radius:11px;background:var(--accent-soft);color:var(--accent-text)}header p{margin:0;color:var(--text-faint);font-size:9px;text-transform:uppercase;letter-spacing:.1em}h2{margin:2px 0 0;color:var(--text-strong);font-size:16px}header button{width:31px;height:31px;display:grid;place-items:center;border:0;background:transparent;color:var(--text-muted)}form{padding:4px 20px 20px;overflow:auto}section{padding:14px 0;border-bottom:1px solid var(--border-subtle)}h3{margin:0 0 9px;color:var(--text-strong);font-size:11px}section>p,.section-heading p{margin:-5px 0 9px;color:var(--text-faint);font-size:9px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.encryption-setting{max-width:310px;margin-bottom:10px}label{display:grid;gap:6px;color:var(--text-muted);font-size:10px;font-weight:650}input,select{width:100%;height:36px;padding:0 10px;border:1px solid var(--border-default);border-radius:var(--radius-md);outline:0;background:var(--surface-input);color:var(--text-strong);font-size:10.5px}.toggle-grid{display:grid;grid-template-columns:1fr 1fr;column-gap:14px}.toggle{grid-template-columns:auto 1fr;align-items:center;margin-top:10px}.toggle input{width:16px;height:16px;padding:0}.toggle input:disabled+span{opacity:.5}.folder-field{display:grid;grid-template-columns:1fr auto;gap:7px}.folder-field button,footer button,.check-update,.credential-row button{padding:0 12px;border:1px solid var(--border-default);border-radius:var(--radius-md);background:var(--surface-raised);color:var(--text-default);font-size:10px;font-weight:650}.check-update{height:34px;margin-top:10px}.section-heading{display:flex;justify-content:space-between;align-items:flex-start}.restart-badge{padding:4px 7px;border:1px solid var(--accent-border);border-radius:999px;background:var(--accent-soft);color:var(--accent-text);font-size:9px;font-weight:700}.runtime-status{display:flex;flex-wrap:wrap;gap:5px;margin-top:11px}.runtime-status span{padding:4px 6px;border-radius:5px;background:var(--surface-raised);color:var(--text-faint);font-size:8.5px}.proxy-fields{margin-top:11px}.credential-row{display:flex;align-items:center;gap:7px;margin-top:11px}.credential-row div{display:grid;flex:1;gap:2px}.credential-row strong{color:var(--text-muted);font-size:10px}.credential-row span{color:var(--text-faint);font-size:9px}.credential-row button{height:32px}.policy-note,.status-line{margin:10px 0 0!important;padding:8px;border-radius:var(--radius-md);background:var(--surface-raised);line-height:1.45}.status-error{color:var(--danger)!important}.validation{color:var(--danger);font-size:10px}footer{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}footer button{height:36px}.confirm{min-width:112px;border-color:transparent!important;background:var(--accent)!important;color:#fff!important}@media(max-width:600px){.grid,.toggle-grid{grid-template-columns:1fr}.credential-row{align-items:stretch;flex-direction:column}}
 </style>
