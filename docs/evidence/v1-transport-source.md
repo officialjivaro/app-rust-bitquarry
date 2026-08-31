@@ -1,5 +1,9 @@
 # v1 transport source qualification
 
+> Historical note: this source-only snapshot predates the v0.6.0 package
+> release. See [v0.6 release evidence](v0.6-release.md) for final Windows
+> artifacts and distribution checks.
+
 Qualification date: 2026-08-31
 
 This is source-milestone evidence, not a published BitQuarry release. The

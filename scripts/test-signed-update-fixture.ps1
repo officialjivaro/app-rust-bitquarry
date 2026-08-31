@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$CurrentVersion = "0.5.0",
-    [string]$FixtureVersion = "0.5.1",
+    [string]$CurrentVersion = "0.6.0",
+    [string]$FixtureVersion = "0.6.1",
     [switch]$SkipBuild
 )
 

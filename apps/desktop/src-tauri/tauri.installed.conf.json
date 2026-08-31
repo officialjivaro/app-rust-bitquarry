@@ -4,7 +4,7 @@
     "createUpdaterArtifacts": true,
     "targets": ["nsis"],
     "publisher": "Jivaro LLC",
-    "homepage": "https://jtorrent.net/bitquarry/",
+    "homepage": "https://www.jtorrent.net/software/bitquarry/",
     "copyright": "Copyright © Jivaro LLC",
     "category": "Utility",
     "shortDescription": "A lightweight BitTorrent client for Windows.",

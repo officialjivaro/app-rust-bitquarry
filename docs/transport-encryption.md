@@ -1,8 +1,8 @@
 # Transport encryption
 
-BitQuarry current source implements BitTorrent Message Stream Encryption and
-Protocol Encryption (MSE/PE) for peer-wire interoperability. The published
-v0.5 packages predate this milestone.
+BitQuarry implements BitTorrent Message Stream Encryption and Protocol
+Encryption (MSE/PE) for peer-wire interoperability. The v0.6 Windows packages
+include this transport milestone.
 
 MSE/PE is legacy traffic obfuscation. It can make BitTorrent peer traffic less
 obvious to passive classification, but it does not authenticate peers, hide IP

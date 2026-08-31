@@ -37,15 +37,15 @@ From a clean `main` checkout with the coordinated version already set, run:
 
 ```powershell
 .\scripts\build-installer.ps1 `
-  -Version 0.5.0 `
-  -ReleaseNotes "BitQuarry 0.5 networking and privacy release."
-.\scripts\build-portable.ps1 -Version 0.5.0
+  -Version 0.6.0 `
+  -ReleaseNotes "BitQuarry 0.6 encrypted transport release."
+.\scripts\build-portable.ps1 -Version 0.6.0
 .\scripts\verify-release.ps1 `
-  -ArtifactPath .\dist\BitQuarry-v0.5.0-windows-x64-installed.zip `
-  -ExpectedVersion 0.5.0
+  -ArtifactPath .\dist\BitQuarry-v0.6.0-windows-x64-installed.zip `
+  -ExpectedVersion 0.6.0
 .\scripts\verify-release.ps1 `
-  -ArtifactPath .\dist\BitQuarry-v0.5.0-windows-x64-portable.zip `
-  -ExpectedVersion 0.5.0
+  -ArtifactPath .\dist\BitQuarry-v0.6.0-windows-x64-portable.zip `
+  -ExpectedVersion 0.6.0
 ```
 
 The installer script exposes the private-key path and decrypted password only
@@ -61,8 +61,8 @@ The local hostile-feed harness proves that only a valid signature is accepted:
 
 ```powershell
 .\scripts\test-signed-update-fixture.ps1 `
-  -CurrentVersion 0.5.0 `
-  -FixtureVersion 0.5.1 `
+  -CurrentVersion 0.6.0 `
+  -FixtureVersion 0.6.1 `
   -SkipBuild
 ```
 
@@ -73,9 +73,9 @@ Its HTTP endpoint is restricted to the test-only Tauri configuration on
 
 Upload these public files to `https://jtorrent.net/bitquarry/updates/`:
 
-- `BitQuarry-v0.5.0-windows-x64-setup.exe`
-- `BitQuarry-v0.5.0-windows-x64-setup.exe.sha256`
-- `BitQuarry-v0.5.0-windows-x64-setup.exe.sig`
+- `BitQuarry-v0.6.0-windows-x64-setup.exe`
+- `BitQuarry-v0.6.0-windows-x64-setup.exe.sha256`
+- `BitQuarry-v0.6.0-windows-x64-setup.exe.sig`
 - `latest.json`
 - `latest.json.sha256`
 

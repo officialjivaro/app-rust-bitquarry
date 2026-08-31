@@ -1,6 +1,6 @@
 # BitQuarry build plan
 
-Status: v0.5 released; v1.0 transport hardening implemented and locally verified on 2026-08-31, not yet released
+Status: v0.6 transport hardening approved for release on 2026-08-31; broader v1.0 qualification remains future work
 
 This document is the canonical roadmap after the v0.2 recovery. It records
 product decisions separately from implemented behavior so release notes and the
@@ -42,17 +42,17 @@ client is complete and stable.
 - Start with Windows is available but disabled by default.
 - Use a minimal 16:9 desktop layout, initially 1280 by 720 pixels.
 
-## Current v0.5 baseline
+## Current v0.6 baseline
 
-| Area | Implemented through v0.5 | Remaining |
+| Area | Implemented through v0.6 | Remaining |
 | --- | --- | --- |
 | Input | v1 `.torrent`, magnets, drag/drop, browser activation, bounded preview and file selection | v2/hybrid and web seeds |
-| Discovery | HTTP/HTTPS/UDP trackers, DHT, PEX, LSD, explicit peers, private-torrent suppression | protocol encryption |
+| Discovery | HTTP/HTTPS/UDP trackers, DHT, PEX, LSD, explicit peers, private-torrent suppression, MSE/PE | v2/hybrid and web seeds |
 | Storage | collision rejection, verified reuse, resume data, managed metainfo, safe explicit deletion | no current v1 gap |
 | Lifecycle | pause/resume/cancel/remove, persistent queues, tray, notifications, autostart | scheduler deferred |
 | Bandwidth | persistent global and per-torrent limits in decimal kbps | no current v1 gap |
-| Privacy | redacted logs, restricted IPC, SOCKS5h, strict mode, credential manager, blocklists, proxy health, hermetic leak lab | protocol encryption and elevated external traffic validation |
-| Networking | outgoing/incoming TCP, UPnP, NAT-PMP, per-torrent and total peer caps | MSE/PE transport |
+| Privacy | redacted logs, restricted IPC, SOCKS5h, strict mode, credential manager, blocklists, proxy health, hermetic leak lab, MSE/PE | elevated external traffic validation |
+| Networking | outgoing/incoming TCP and uTP, UPnP, NAT-PMP, peer caps, MSE/PE | broader real-swarm compatibility evidence |
 | Desktop | portable and current-user installer, associations, tray, autostart, notifications | Authenticode deferred |
 | Releases | portable/installed packages, notices, checksums, signed update checks | jtorrent.net upload is manual |
 
@@ -175,7 +175,7 @@ health with recovery, fail-closed blocklist routing, and deterministic
 port-mapping lease tests. Real-router and elevated packet-capture evidence
 remain separate manual checks.
 
-## Milestone 4: v1.0 transport hardening — source implementation complete 2026-08-31
+## Milestone 4: v0.6 transport hardening — release approved 2026-08-31
 
 The maintained librqbit patch now enforces exact per-torrent and total peer
 connection limits and provides a bounded MSE/PE transport extension without
@@ -191,9 +191,10 @@ retry behavior, Transmission 4.1.3 interoperability, and a bounded Ubuntu
 public-swarm piece check pass. The manual external checks retain no payload and
 do not run in CI.
 
-Before v1.0, complete broader real-swarm compatibility tests, elevated proxy
-leak validation, updater rollback and corruption tests, clean installer smoke
-tests, and the remaining process-tree/startup resource measurements. The local
+Version 0.6 publishes the completed source milestone. Before v1.0, complete
+broader real-swarm compatibility tests, elevated proxy leak validation,
+clean-machine installer checks, and the remaining process-tree/startup resource
+measurements. The local
 source qualification, including portable compilation and size budgets, is
 recorded in [docs/evidence/v1-transport-source.md](evidence/v1-transport-source.md).
 

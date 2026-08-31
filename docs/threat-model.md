@@ -65,7 +65,8 @@ BitQuarry does not claim anonymity, malicious-content scanning, sandboxing of
 downloaded files, or protection from a fully compromised operating-system
 account. MSE/PE support only obfuscates peer traffic and provides neither peer
 authentication nor modern confidentiality. The user remains responsible for
-the content they download and open. Published v0.5 packages predate MSE/PE.
+the content they download and open. Version 0.6 includes MSE/PE, subject to
+those limitations.
 
 The hermetic loopback lab observes process-level TCP, SOCKS5 destination, and
 UDP behavior. It does not replace an elevated packet capture, a real-router

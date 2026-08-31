@@ -47,14 +47,13 @@ never be stored in this repository.
 The accepted product scope, milestones, security constraints, update endpoints,
 and resource budgets are maintained in `build-plan.md`. The v0.3 core controls,
 v0.4 desktop/distribution, and v0.5 networking/privacy milestones are complete.
-The v1.0 transport-hardening source milestone now includes bounded MSE/PE over
+The v0.6 transport-hardening release includes bounded MSE/PE over
 TCP, uTP, and SOCKS-proxied TCP, migration-safe settings, fail-closed required
 mode, hermetic proxy-route tests, Transmission interoperability, and a bounded
-legal public-swarm check. It is not yet a published release. The optimized
-portable executable and temporary license-bearing archive pass their size
-budgets. Full desktop startup/process-tree measurement, clean installer smoke,
-elevated packet capture, and real-router validation remain manual release
-evidence.
+legal public-swarm check. The optimized portable executable and
+license-bearing archive pass their size budgets. Full desktop process-tree
+measurement, elevated packet capture, and real-router validation remain useful
+follow-up evidence for the eventual v1.0 release.
 
 ## Space policy
 

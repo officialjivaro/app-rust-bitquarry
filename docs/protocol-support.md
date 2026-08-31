@@ -31,7 +31,7 @@ upgrade does not silently change established connectivity. `prefer` attempts
 MSE/PE first and makes at most one fresh plaintext connection through the same
 transport route. `require` rejects plaintext incoming and outgoing peers and
 never downgrades. See [transport encryption](transport-encryption.md). These
-changes are newer than the published v0.5 binaries.
+changes are included in the v0.6 Windows packages.
 
 The accepted post-recovery protocol and product roadmap is maintained in
 `build-plan.md`. A roadmap entry is not considered supported until its tests and
