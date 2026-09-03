@@ -20,7 +20,7 @@ importers:
     devDependencies:
       '@sveltejs/vite-plugin-svelte':
         specifier: ^7.2.0
-        version: 7.3.0(svelte@5.56.8)(vite@8.2.1(@types/node@24.13.3))
+        version: 7.3.0(svelte@5.56.8)(vite@8.2.1(@types/node@26.4.0))
       '@tauri-apps/cli':
         specifier: ^2.11.4
         version: 2.11.4
@@ -29,10 +29,10 @@ importers:
         version: 6.9.1
       '@testing-library/svelte':
         specifier: ^5.2.10
-        version: 5.4.2(svelte@5.56.8)(vite@8.2.1(@types/node@24.13.3))(vitest@4.1.10(@types/node@24.13.3)(jsdom@28.1.0)(vite@8.2.1(@types/node@24.13.3)))
+        version: 5.4.2(svelte@5.56.8)(vite@8.2.1(@types/node@26.4.0))(vitest@4.1.10(@types/node@26.4.0)(jsdom@28.1.0)(vite@8.2.1(@types/node@26.4.0)))
       '@types/node':
-        specifier: ^24.0.0
-        version: 24.13.3
+        specifier: ^26.4.0
+        version: 26.4.0
       jsdom:
         specifier: ^28.0.0
         version: 28.1.0
@@ -44,10 +44,10 @@ importers:
         version: 5.9.3
       vite:
         specifier: ^8.0.16
-        version: 8.2.1(@types/node@24.13.3)
+        version: 8.2.1(@types/node@26.4.0)
       vitest:
         specifier: ^4.0.18
-        version: 4.1.10(@types/node@24.13.3)(jsdom@28.1.0)(vite@8.2.1(@types/node@24.13.3))
+        version: 4.1.10(@types/node@26.4.0)(jsdom@28.1.0)(vite@8.2.1(@types/node@26.4.0))
 
 packages:
 
@@ -384,8 +384,8 @@ packages:
   '@types/estree@1.0.9':
     resolution: {integrity: sha512-GhdPgy1el4/ImP05X05Uw4cw2/M93BCUmnEvWZNStlCzEKME4Fkk+YpoA5OiHNQmoS7Cafb8Xa3Pya8m1Qrzeg==}
 
-  '@types/node@24.13.3':
-    resolution: {integrity: sha512-Dh8vAsV36ig5wa9OX4pXvMc9D3Veibfw2wix0CUwYODLD8nkj9UsLjASr49nPg+2eKzxhBV+v7L8pXvT4e639Q==}
+  '@types/node@26.4.0':
+    resolution: {integrity: sha512-faiGnoIrLH/V8cibOMEAZ8pMw6oXqSukl29ra4mN8GdaB2ZewzeaLj+INpV5N+Z1eKWzY+IzaIZH2EIR6YZRNQ==}
 
   '@types/trusted-types@2.0.7':
     resolution: {integrity: sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==}
@@ -824,8 +824,8 @@ packages:
     engines: {node: '>=14.17'}
     hasBin: true
 
-  undici-types@7.18.2:
-    resolution: {integrity: sha512-AsuCzffGHJybSaRrmr5eHr81mwJU3kjw6M+uprWvCXiNeN9SOGwQ3Jn8jb8m3Z6izVgknn1R0FTCEAP2QrLY/w==}
+  undici-types@8.3.0:
+    resolution: {integrity: sha512-j375ScV60dom+YkPFIfTLcOiPxkN/buHz5GobjLhixFuANaNs3C9l4GmrWqejgXWJ7BbJcFYpTEUkS1Ge8bpZQ==}
 
   undici@7.29.0:
     resolution: {integrity: sha512-IDxfleLmmbSskfWSUATiN1nfn2rDuvnMOqb5CWR92iIfojA0Ud+ulOAAEQ57LPr9rWmsreUyf5lwyao+7GNNVw==}
@@ -1093,14 +1093,14 @@ snapshots:
 
   '@sveltejs/load-config@0.2.2': {}
 
-  '@sveltejs/vite-plugin-svelte@7.3.0(svelte@5.56.8)(vite@8.2.1(@types/node@24.13.3))':
+  '@sveltejs/vite-plugin-svelte@7.3.0(svelte@5.56.8)(vite@8.2.1(@types/node@26.4.0))':
     dependencies:
       deepmerge: 4.3.1
       magic-string: 1.1.0
       obug: 2.1.4
       svelte: 5.56.8
-      vite: 8.2.1(@types/node@24.13.3)
-      vitefu: 1.1.3(vite@8.2.1(@types/node@24.13.3))
+      vite: 8.2.1(@types/node@26.4.0)
+      vitefu: 1.1.3(vite@8.2.1(@types/node@26.4.0))
 
   '@tauri-apps/api@2.11.1': {}
 
@@ -1179,14 +1179,14 @@ snapshots:
     dependencies:
       svelte: 5.56.8
 
-  '@testing-library/svelte@5.4.2(svelte@5.56.8)(vite@8.2.1(@types/node@24.13.3))(vitest@4.1.10(@types/node@24.13.3)(jsdom@28.1.0)(vite@8.2.1(@types/node@24.13.3)))':
+  '@testing-library/svelte@5.4.2(svelte@5.56.8)(vite@8.2.1(@types/node@26.4.0))(vitest@4.1.10(@types/node@26.4.0)(jsdom@28.1.0)(vite@8.2.1(@types/node@26.4.0)))':
     dependencies:
       '@testing-library/dom': 10.4.1
       '@testing-library/svelte-core': 1.1.3(svelte@5.56.8)
       svelte: 5.56.8
     optionalDependencies:
-      vite: 8.2.1(@types/node@24.13.3)
-      vitest: 4.1.10(@types/node@24.13.3)(jsdom@28.1.0)(vite@8.2.1(@types/node@24.13.3))
+      vite: 8.2.1(@types/node@26.4.0)
+      vitest: 4.1.10(@types/node@26.4.0)(jsdom@28.1.0)(vite@8.2.1(@types/node@26.4.0))
 
   '@types/aria-query@5.0.4': {}
 
@@ -1199,9 +1199,9 @@ snapshots:
 
   '@types/estree@1.0.9': {}
 
-  '@types/node@24.13.3':
+  '@types/node@26.4.0':
     dependencies:
-      undici-types: 7.18.2
+      undici-types: 8.3.0
 
   '@types/trusted-types@2.0.7': {}
 
@@ -1214,13 +1214,13 @@ snapshots:
       chai: 6.2.2
       tinyrainbow: 3.1.1
 
-  '@vitest/mocker@4.1.10(vite@8.2.1(@types/node@24.13.3))':
+  '@vitest/mocker@4.1.10(vite@8.2.1(@types/node@26.4.0))':
     dependencies:
       '@vitest/spy': 4.1.10
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 8.2.1(@types/node@24.13.3)
+      vite: 8.2.1(@types/node@26.4.0)
 
   '@vitest/pretty-format@4.1.10':
     dependencies:
@@ -1610,11 +1610,11 @@ snapshots:
 
   typescript@5.9.3: {}
 
-  undici-types@7.18.2: {}
+  undici-types@8.3.0: {}
 
   undici@7.29.0: {}
 
-  vite@8.2.1(@types/node@24.13.3):
+  vite@8.2.1(@types/node@26.4.0):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.5
@@ -1622,17 +1622,17 @@ snapshots:
       rolldown: 1.2.3
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 24.13.3
+      '@types/node': 26.4.0
       fsevents: 2.3.3
 
-  vitefu@1.1.3(vite@8.2.1(@types/node@24.13.3)):
+  vitefu@1.1.3(vite@8.2.1(@types/node@26.4.0)):
     optionalDependencies:
-      vite: 8.2.1(@types/node@24.13.3)
+      vite: 8.2.1(@types/node@26.4.0)
 
-  vitest@4.1.10(@types/node@24.13.3)(jsdom@28.1.0)(vite@8.2.1(@types/node@24.13.3)):
+  vitest@4.1.10(@types/node@26.4.0)(jsdom@28.1.0)(vite@8.2.1(@types/node@26.4.0)):
     dependencies:
       '@vitest/expect': 4.1.10
-      '@vitest/mocker': 4.1.10(vite@8.2.1(@types/node@24.13.3))
+      '@vitest/mocker': 4.1.10(vite@8.2.1(@types/node@26.4.0))
       '@vitest/pretty-format': 4.1.10
       '@vitest/runner': 4.1.10
       '@vitest/snapshot': 4.1.10
@@ -1649,10 +1649,10 @@ snapshots:
       tinyexec: 1.3.0
       tinyglobby: 0.2.17
       tinyrainbow: 3.1.1
-      vite: 8.2.1(@types/node@24.13.3)
+      vite: 8.2.1(@types/node@26.4.0)
       why-is-node-running: 2.3.0
     optionalDependencies:
-      '@types/node': 24.13.3
+      '@types/node': 26.4.0
       jsdom: 28.1.0
     transitivePeerDependencies:
       - msw
